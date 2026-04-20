@@ -10,8 +10,16 @@
     <Project Path="src/AMiracle.RestFlow.Gen.Cli/AMiracle.RestFlow.Gen.Cli.csproj" />
     <Project Path="src/AMiracle.RestFlow.Gen.FieldMask/AMiracle.RestFlow.Gen.FieldMask.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/AMiracle.RestFlow.Sample.Quickstart/AMiracle.RestFlow.Sample.Quickstart.csproj" />
+    <Project Path="samples/AMiracle.RestFlow.Sample.Production/AMiracle.RestFlow.Sample.Production.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/AMiracle.RestFlow.Benchmarks/AMiracle.RestFlow.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AMiracle.RestFlow.Tests/AMiracle.RestFlow.Tests.csproj" />
+    <Project Path="tests/AMiracle.RestFlow.AotSmokeTest/AMiracle.RestFlow.AotSmokeTest.csproj" />
     <Project Path="tests/AMiracle.RestFlow.Auth.ApiKey.Tests/AMiracle.RestFlow.Auth.ApiKey.Tests.csproj" />
     <Project Path="tests/AMiracle.RestFlow.Auth.OAuth.Tests/AMiracle.RestFlow.Auth.OAuth.Tests.csproj" />
     <Project Path="tests/AMiracle.RestFlow.Auth.Msal.Tests/AMiracle.RestFlow.Auth.Msal.Tests.csproj" />

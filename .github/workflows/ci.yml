@@ -1,0 +1,97 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+
+jobs:
+  build-test:
+    name: build + test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore AMiracle.RestFlow.slnx
+
+      - name: Build
+        run: dotnet build AMiracle.RestFlow.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test AMiracle.RestFlow.slnx -c Release --no-build --verbosity normal
+
+  aot-smoke:
+    # Publishes the AOT smoke-test app with PublishAot=true. Failure here means one of our
+    # shipping assemblies regressed its AOT/trimming compatibility.
+    name: AOT smoke publish (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish AOT
+        run: dotnet publish tests/AMiracle.RestFlow.AotSmokeTest/AMiracle.RestFlow.AotSmokeTest.csproj -c Release -p:TreatWarningsAsErrors=true
+
+      - name: Run AOT binary (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bin=$(find tests/AMiracle.RestFlow.AotSmokeTest/bin/Release -type f -name "AMiracle.RestFlow.AotSmokeTest" | head -n1)
+          "$bin"
+
+      - name: Run AOT binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem tests/AMiracle.RestFlow.AotSmokeTest/bin/Release -Recurse -Filter AMiracle.RestFlow.AotSmokeTest.exe | Select-Object -First 1
+          & $bin.FullName
+
+  generator-clean:
+    # Guardrail: the generator must produce byte-identical output across runs. If a PR moves
+    # generator output without updating goldens, this job fails.
+    name: generator goldens up-to-date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run golden tests (refresh mode)
+        env:
+          GOLDEN_UPDATE: "1"
+        run: dotnet test tests/AMiracle.RestFlow.Gen.Tests/AMiracle.RestFlow.Gen.Tests.csproj -c Release
+
+      - name: Fail if goldens drifted
+        run: |
+          if ! git diff --quiet -- tests/AMiracle.RestFlow.Gen.Tests/Fixtures/Goldens; then
+            echo "::error::Generator output changed but golden files were not updated."
+            git --no-pager diff -- tests/AMiracle.RestFlow.Gen.Tests/Fixtures/Goldens
+            exit 1
+          fi

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      The single job of this project: prove that AMiracle.RestFlow (and the satellites
+      consumers are most likely to ship in their AOT binaries) survives `dotnet publish`
+      with PublishAot=true. CI wires this up; locally run:
+          dotnet publish tests/AMiracle.RestFlow.AotSmokeTest -c Release
+    -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>true</IsPublishable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <StripSymbols>true</StripSymbols>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <IlcGenerateStackTraceData>true</IlcGenerateStackTraceData>
+    <!-- An AOT-violating warning must fail the publish. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AMiracle.RestFlow\AMiracle.RestFlow.csproj" />
+    <ProjectReference Include="..\..\src\AMiracle.RestFlow.Auth.ApiKey\AMiracle.RestFlow.Auth.ApiKey.csproj" />
+    <ProjectReference Include="..\..\src\AMiracle.RestFlow.Auth.OAuth\AMiracle.RestFlow.Auth.OAuth.csproj" />
+    <ProjectReference Include="..\..\src\AMiracle.RestFlow.Resilience\AMiracle.RestFlow.Resilience.csproj" />
+  </ItemGroup>
+
+</Project>
