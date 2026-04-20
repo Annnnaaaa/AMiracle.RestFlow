@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <PackageId>AMiracle.RestFlow.Testing</PackageId>
+    <Description>Testing helpers for AMiracle.RestFlow: FakeHttpMessageHandler and RequestRecorder for deterministic, in-memory unit tests.</Description>
+    <PackageTags>http;rest;testing;fake;mock;amiracle;restflow</PackageTags>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AMiracle.RestFlow\AMiracle.RestFlow.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

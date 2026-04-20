@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using AMiracle.RestFlow.FieldMask;
 using AMiracle.RestFlow.Internal;
 
 namespace AMiracle.RestFlow;
@@ -90,6 +91,31 @@ public sealed class ApiRequest
             if (val is null) continue;
             _queryParams.Add(new KeyValuePair<string, object?>(prop.Name, val));
         }
+        return this;
+    }
+
+    /// <summary>
+    /// Attach a <see cref="FieldMask{T}"/> as a query parameter, using the configured
+    /// <see cref="RestClientOptions.FieldMaskFormatter"/> and <see cref="RestClientOptions.DefaultFieldMaskKey"/>
+    /// unless overridden.
+    /// </summary>
+    /// <param name="mask">Paths to include. No-ops for an empty or null mask.</param>
+    /// <param name="key">Override for the query key (default is the options' <c>DefaultFieldMaskKey</c>).</param>
+    /// <param name="formatter">Override for the formatter (default is the options' <c>FieldMaskFormatter</c>).</param>
+    public ApiRequest WithFieldMask<TMask>(FieldMask<TMask> mask, string? key = null, IFieldMaskFormatter? formatter = null)
+    {
+        if (mask is null || mask.IsEmpty) return this;
+        var opts = _client.Options;
+        var usedKey = key ?? opts.DefaultFieldMaskKey;
+        var usedFormatter = formatter ?? opts.FieldMaskFormatter;
+
+        var buffer = new List<KeyValuePair<string, string>>(mask.Count);
+        usedFormatter.Format(usedKey, mask.Paths, buffer);
+
+        _queryParams ??= [];
+        foreach (var kvp in buffer)
+            _queryParams.Add(new KeyValuePair<string, object?>(kvp.Key, kvp.Value));
+
         return this;
     }
 
@@ -198,18 +224,21 @@ public sealed class ApiRequest
     // ---------- Building ----------
 
     internal HttpRequestMessage BuildMessage(HttpMethod method)
-        => BuildCore(method, null, serializeBody: false);
+        => BuildCore(method, null, serializeBody: false, mediaType: null);
 
     [RequiresUnreferencedCode(SendReqCode)]
     [RequiresDynamicCode(SendReqCode)]
     internal HttpRequestMessage BuildMessage(HttpMethod method, object? body)
-        => BuildCore(method, body, serializeBody: body is not null);
+        => BuildCore(method, body, serializeBody: body is not null, mediaType: MediaTypeForMethod(method));
+
+    internal static string MediaTypeForMethod(HttpMethod method)
+        => method == HttpMethod.Patch ? "application/merge-patch+json" : "application/json";
 
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
         Justification = "SerializeJsonUnsafe is only reached when serializeBody is true, which callers only set from the attributed BuildMessage(method, body) overload.")]
     [UnconditionalSuppressMessage("AOT", "IL3050:RequiresDynamicCode",
         Justification = "Same as above; guarded by serializeBody flag gated on attributed callers.")]
-    private HttpRequestMessage BuildCore(HttpMethod method, object? body, bool serializeBody)
+    private HttpRequestMessage BuildCore(HttpMethod method, object? body, bool serializeBody, string? mediaType)
     {
         string uri = BuildRequestUri();
         var req = new HttpRequestMessage(method, uri);
@@ -229,7 +258,7 @@ public sealed class ApiRequest
         }
         else if (serializeBody && body is not null)
         {
-            req.Content = SerializeJsonUnsafe(body, _client.Options.JsonOptions);
+            req.Content = SerializeJsonUnsafe(body, _client.Options.JsonOptions, mediaType ?? "application/json");
         }
 
         return req;
@@ -252,11 +281,11 @@ public sealed class ApiRequest
 
     [RequiresUnreferencedCode(SendReqCode)]
     [RequiresDynamicCode(SendReqCode)]
-    private static HttpContent SerializeJsonUnsafe(object body, JsonSerializerOptions options)
+    private static HttpContent SerializeJsonUnsafe(object body, JsonSerializerOptions options, string mediaType)
     {
         byte[] utf8 = JsonSerializer.SerializeToUtf8Bytes(body, body.GetType(), options);
         var content = new ByteArrayContent(utf8);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        content.Headers.ContentType = new MediaTypeHeaderValue(mediaType) { CharSet = "utf-8" };
         return content;
     }
 

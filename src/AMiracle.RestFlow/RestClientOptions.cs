@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using AMiracle.RestFlow.FieldMask;
 using AMiracle.RestFlow.Query;
 
 namespace AMiracle.RestFlow;
@@ -28,6 +29,19 @@ public sealed class RestClientOptions
     /// Defaults to <see cref="DefaultQueryFormatter"/> (OpenAPI <c>form</c>/<c>explode=true</c>).
     /// </summary>
     public IQueryFormatter QueryFormatter { get; set; } = DefaultQueryFormatter.Instance;
+
+    /// <summary>
+    /// Formatter used to render <see cref="FieldMask{T}"/> values into query parameters.
+    /// Defaults to <see cref="FieldMaskFormatters.RepeatedKey"/> (matches ASP.NET model binding).
+    /// Switch to <see cref="FieldMaskFormatters.CommaSeparated"/> for Google/GCP-style APIs.
+    /// </summary>
+    public IFieldMaskFormatter FieldMaskFormatter { get; set; } = FieldMaskFormatters.RepeatedKey;
+
+    /// <summary>
+    /// Query-string key used for field masks when a caller does not provide one.
+    /// Defaults to <c>"fields"</c>.
+    /// </summary>
+    public string DefaultFieldMaskKey { get; set; } = "fields";
 
     /// <summary>
     /// Headers attached to every outgoing request. Values are set on the request itself,

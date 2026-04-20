@@ -81,6 +81,32 @@ public class RestClientTests
     }
 
     [Fact]
+    public async Task PatchAsync_defaults_to_merge_patch_content_type()
+    {
+        var (client, handler) = MakeClient();
+        handler.ResponseStatus = HttpStatusCode.NoContent;
+
+#pragma warning disable IL2026, IL3050
+        await client.PatchAsync("api/orders/{id}", new CreateOrder("Patched"), ("id", 1));
+#pragma warning restore IL2026, IL3050
+
+        handler.LastRequest!.Content!.Headers.ContentType!.MediaType.Should().Be("application/merge-patch+json");
+    }
+
+    [Fact]
+    public async Task PostAsync_keeps_plain_application_json_content_type()
+    {
+        var (client, handler) = MakeClient();
+        handler.ResponseBody = """{"id":1,"name":"X"}""";
+
+#pragma warning disable IL2026, IL3050
+        await client.PostAsync<Order>("api/orders", new CreateOrder("X"));
+#pragma warning restore IL2026, IL3050
+
+        handler.LastRequest!.Content!.Headers.ContentType!.MediaType.Should().Be("application/json");
+    }
+
+    [Fact]
     public async Task DeleteAsync_sends_delete()
     {
         var (client, handler) = MakeClient();

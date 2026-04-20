@@ -19,7 +19,7 @@ A companion library, **AMiracle.RestFlow.Gen**, generates typed SDK clients from
 
 ## Status
 
-**v0.1 — Milestone A (in progress).**
+**v0.1 — Milestone A shipped; Milestone B in progress (FieldMask, JsonPatch content type, Testing package shipped).**
 
 See [Roadmap](#roadmap) below for everything that is planned and what is shipped.
 
@@ -50,45 +50,49 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 
 > **Working rule:** nothing is skipped. Every item here is either done, scheduled, or explicitly deferred with a note.
 
-### Milestone A — Core (current)
+### Milestone A — Core (shipped)
 
-- [ ] `RestClient` wrapping `HttpClient`, honoring `IHttpClientFactory`
-- [ ] `ApiRequest` fluent immutable builder
-- [ ] Convenience methods: `GetAsync`, `PostAsync`, `PutAsync`, `PatchAsync`, `DeleteAsync`, `HeadAsync`, `OptionsAsync` — typed + void forms
-- [ ] Tuple path parameters `(name, value)` for convenience API
-- [ ] URL encoding of path and query values (`Uri.EscapeDataString`)
-- [ ] Single response body read (no double-buffering)
-- [ ] `CancellationToken` on every async operation
-- [ ] `HttpMethod.Patch` (native in net8)
-- [ ] `ApiResult<T>` non-throwing result
-- [ ] RFC 7807 `ProblemDetails` and `ValidationProblemDetails`
-- [ ] `ApiException` with status, headers, raw body, parsed problem
-- [ ] `ITokenProvider` + `AuthenticationHandler` (401-aware refresh)
-- [ ] `IQueryFormatter` + `DefaultQueryFormatter` (OpenAPI `form`/`explode`)
-- [ ] `JsonSerializerContext` for internal types (AOT-safe)
-- [ ] `services.AddRestFlow("name", opts)` DI extension
-- [ ] Unit tests: request building, path template, query formatting, problem-details parsing, error paths
+- [x] `RestClient` wrapping `HttpClient`, honoring `IHttpClientFactory`
+- [x] `ApiRequest` fluent mutable builder (with `Clone()` for reuse)
+- [x] Convenience methods: `GetAsync`, `PostAsync`, `PutAsync`, `PatchAsync`, `DeleteAsync`, `HeadAsync`, `OptionsAsync` — typed + void forms
+- [x] Tuple path parameters `(name, value)` for convenience API
+- [x] URL encoding of path and query values (`Uri.EscapeDataString`)
+- [x] Single response body read (no double-buffering)
+- [x] `CancellationToken` on every async operation
+- [x] `HttpMethod.Patch` (native in net8) with `application/merge-patch+json` default content type
+- [x] `ApiResult<T>` non-throwing result
+- [x] RFC 7807 `ProblemDetails` and `ValidationProblemDetails`
+- [x] `ApiException` with status, headers, raw body, parsed problem
+- [x] `ITokenProvider` + `AuthenticationHandler` (401-aware refresh)
+- [x] `IQueryFormatter` + `DefaultQueryFormatter` (OpenAPI `form`/`explode`)
+- [x] `JsonSerializerContext` for internal types (AOT-safe)
+- [x] `services.AddRestFlow("name", opts)` DI extension
+- [x] Unit tests: request building, path template, query formatting, problem-details parsing, error paths
 
-### Milestone B — Satellite packages
+### Milestone B — Satellite packages (in progress)
 
+- [x] **PATCH content type** — default to `application/merge-patch+json` per RFC 7396
+- [x] **`JsonPatch` helper** — RFC 6902 operations builder (`Add/Remove/Replace/Move/Copy/Test`)
 - [ ] **FieldMask**
-    - [ ] `FieldMask<T>` (Option B — multi-expression, runtime `ExpressionVisitor`)
-    - [ ] `IFieldMaskFormatter` with defaults: `CommaSeparated`, `RepeatedKey`, `BracketArray`, `BodyProperty`
-    - [ ] Nested path support (`Customer.Name`)
-    - [ ] `Exclude(...)` and composition
-    - [ ] Symmetric JSON read/write
-    - [ ] Source generator for `FieldsOf<T>` (Option C — AOT-safe, opt-in)
-- [ ] **Auth**
+    - [x] `FieldMask<T>` (Option B — multi-expression, runtime `ExpressionVisitor`)
+    - [x] Nested path support (`Customer.Address.City`)
+    - [x] Raw string-path variant (`FieldMask<T>.FromPaths(...)`)
+    - [x] `IFieldMaskFormatter` with defaults: `CommaSeparated`, `RepeatedKey`, `BracketArray`
+    - [x] Symmetric JSON read/write (`FieldMaskJsonConverterFactory` — array-of-strings)
+    - [x] Wired into `RestClientOptions` + `ApiRequest.WithFieldMask(...)`
+    - [ ] `Exclude(...)` and composition (deferred)
+    - [ ] Source generator for `FieldsOf<T>` (Option C — AOT-safe, opt-in, deferred)
+- [ ] **Auth** (deferred)
     - [ ] `AMiracle.RestFlow.Auth.OAuth` — client-credentials, refresh, in-memory cache
     - [ ] `AMiracle.RestFlow.Auth.Msal` — wraps `Microsoft.Identity.Client`
     - [ ] `AMiracle.RestFlow.Auth.ApiKey` — header or query, optional rotation
-- [ ] **Resilience**
+- [ ] **Resilience** (deferred)
     - [ ] `AddRestFlowResilience()` builder extension using `Microsoft.Extensions.Http.Resilience`
     - [ ] Standard retry/timeout/circuit-breaker defaults, user overrides
-- [ ] **Testing**
-    - [ ] `FakeHttpMessageHandler` with per-route and per-sequence responses
-    - [ ] `RequestRecorder` for assertion-style tests
-    - [ ] XUnit + NUnit samples
+- [x] **Testing** (`AMiracle.RestFlow.Testing`)
+    - [x] `FakeHttpMessageHandler` with per-route (`When(...)`) and sequenced (`EnqueueResponse`) responses
+    - [x] `RequestRecorder` with `RecordedRequest` snapshots
+    - [ ] XUnit + NUnit samples (deferred to Milestone D)
 
 ### Milestone C — OpenAPI code generator (`AMiracle.RestFlow.Gen`)
 
@@ -136,21 +140,33 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 
 ## Field-selection format
 
-The library ships four formatters for sparse-fieldset queries:
+The library ships three query-string formatters for sparse-fieldset queries, plus a JSON converter for body-embedded masks:
 
 | Formatter | Output | Use with |
 |---|---|---|
-| `CommaSeparated(key)` **(default)** | `?fields=Id,Name,Customer.Name` | Google, OData, Stripe, Twilio |
-| `RepeatedKey(key)` | `?Fields=Id&Fields=Name` | ASP.NET Core defaults, your server |
-| `BracketArray(key)` | `?fields[]=Id&fields[]=Name` | PHP / Rails ecosystems |
-| `BodyProperty(name)` | `"Fields": ["Id","Name"]` inside the body | Legacy APIs |
+| `FieldMaskFormatters.RepeatedKey` **(default)** | `?fields=Id&fields=Customer.Name` | ASP.NET Core defaults, your server |
+| `FieldMaskFormatters.CommaSeparated` | `?fields=Id,Customer.Name` (comma URL-encoded) | Google, OData, Stripe, Twilio |
+| `FieldMaskFormatters.BracketArray` | `?fields[]=Id&fields[]=Customer.Name` | PHP / Rails ecosystems |
+| `FieldMaskJsonConverterFactory` | `"mask": ["Id","Customer.Name"]` inside a JSON body | Body-embedded masks |
 
-Switch defaults in one line:
+Build a mask and attach it to a request:
+
+```csharp
+var mask = FieldMask<Order>.For(o => o.Id, o => o.Customer.Name);
+
+var order = await client.Request("api/orders/{id}")
+    .WithPath("id", 42)
+    .WithFieldMask(mask)
+    .GetAsync<Order>();
+```
+
+Switch the default formatter or key in one place:
 
 ```csharp
 services.AddRestFlow("b2bCore", o =>
 {
-    o.FieldMaskFormat = FieldMaskFormat.RepeatedKey("Fields");
+    o.FieldMaskFormatter = FieldMaskFormatters.CommaSeparated;
+    o.DefaultFieldMaskKey = "fields";
 });
 ```
 
