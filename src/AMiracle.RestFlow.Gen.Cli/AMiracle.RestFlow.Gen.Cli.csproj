@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>AMiracle.RestFlow.Gen.Cli</RootNamespace>
+    <AssemblyName>restflow-gen</AssemblyName>
+
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>restflow-gen</ToolCommandName>
+    <PackageId>AMiracle.RestFlow.Gen</PackageId>
+    <Description>Command-line OpenAPI code generator for AMiracle.RestFlow. Install as a global dotnet tool: dotnet tool install --global AMiracle.RestFlow.Gen.</Description>
+    <PackageTags>openapi;codegen;rest;client;dotnet-tool;amiracle;restflow</PackageTags>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AMiracle.RestFlow.Gen.Core\AMiracle.RestFlow.Gen.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

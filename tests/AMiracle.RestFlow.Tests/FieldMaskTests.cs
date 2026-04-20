@@ -205,6 +205,97 @@ public class FieldMaskTests
         handler.LastRequest!.RequestUri!.Query.Should().Be("?fields=Id%2CName");
     }
 
+    // ---------- Exclude + composition ----------
+
+    [Fact]
+    public void Exclude_removes_member_path()
+    {
+        var mask = FieldMask<Order>.For(o => o.Id, o => o.Name)
+            .Exclude(o => o.Id);
+
+        mask.Paths.Should().Equal("Name");
+    }
+
+    [Fact]
+    public void Exclude_removes_string_path()
+    {
+        var mask = FieldMask<Order>.FromPaths("Id", "Name")
+            .Exclude("Id");
+
+        mask.Paths.Should().Equal("Name");
+    }
+
+    [Fact]
+    public void Exclude_of_absent_path_is_noop()
+    {
+        var mask = FieldMask<Order>.For(o => o.Id)
+            .Exclude(o => o.Name);
+
+        mask.Paths.Should().Equal("Id");
+    }
+
+    [Fact]
+    public void Exclude_rejects_empty_string_path()
+    {
+        var mask = FieldMask<Order>.Create();
+
+        ((Action)(() => mask.Exclude((string)null!))).Should().Throw<ArgumentException>();
+        ((Action)(() => mask.Exclude(""))).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void UnionWith_adds_paths_deduplicated()
+    {
+        var a = FieldMask<Order>.For(o => o.Id, o => o.Name);
+        var b = FieldMask<Order>.For(o => o.Name, o => o.Customer.Address.City);
+
+        a.UnionWith(b);
+
+        a.Paths.Should().Equal("Id", "Name", "Customer.Address.City");
+    }
+
+    [Fact]
+    public void UnionWith_self_is_noop()
+    {
+        var a = FieldMask<Order>.For(o => o.Id);
+        a.UnionWith(a);
+
+        a.Paths.Should().Equal("Id");
+    }
+
+    [Fact]
+    public void ExceptWith_removes_all_paths_of_other()
+    {
+        var a = FieldMask<Order>.For(o => o.Id, o => o.Name, o => o.Customer.Name);
+        var b = FieldMask<Order>.For(o => o.Name, o => o.Customer.Name);
+
+        a.ExceptWith(b);
+
+        a.Paths.Should().Equal("Id");
+    }
+
+    [Fact]
+    public void ExceptWith_self_clears_the_mask()
+    {
+        var a = FieldMask<Order>.For(o => o.Id, o => o.Name);
+        a.ExceptWith(a);
+
+        a.IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Static_Union_merges_without_mutating_inputs()
+    {
+        var a = FieldMask<Order>.For(o => o.Id);
+        var b = FieldMask<Order>.For(o => o.Name);
+
+        var merged = FieldMask<Order>.Union(a, b);
+
+        merged.Paths.Should().Equal("Id", "Name");
+        a.Paths.Should().Equal("Id");
+        b.Paths.Should().Equal("Name");
+    }
+
     [Fact]
     public async Task WithFieldMask_empty_mask_is_noop()
     {

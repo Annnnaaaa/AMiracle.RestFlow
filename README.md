@@ -19,7 +19,7 @@ A companion library, **AMiracle.RestFlow.Gen**, generates typed SDK clients from
 
 ## Status
 
-**v0.1 — Milestone A shipped; Milestone B in progress (FieldMask, JsonPatch content type, Testing package shipped).**
+**v0.2 — Milestones A, B, and C shipped. Core client + fluent builder; FieldMask (Include/Exclude/Union/Except) with AOT-friendly `FieldsOf<T>` source generator; Auth satellites (ApiKey, OAuth client-credentials, MSAL); resilience integration; testing harness; and an OpenAPI 3.0/3.1 code generator (parse → normalize → emit) with per-namespace `JsonSerializerContext`, discriminated `oneOf`, golden-file snapshot tests, and a Roslyn compile smoke test. Milestone D (polish, benchmarks, CI, NuGet publish) is next.**
 
 See [Roadmap](#roadmap) below for everything that is planned and what is shipped.
 
@@ -36,15 +36,15 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 
 | Package | Purpose | Status |
 |---|---|---|
-| `AMiracle.RestFlow` | Core client, request builder, error model, auth primitives | Milestone A |
-| `AMiracle.RestFlow.FieldMask.SourceGen` | Opt-in source generator for `FieldsOf<T>` | Milestone B |
-| `AMiracle.RestFlow.Auth.OAuth` | OAuth2 client-credentials token provider | Milestone B |
-| `AMiracle.RestFlow.Auth.Msal` | Entra/Azure AD token provider (MSAL wrapper) | Milestone B |
-| `AMiracle.RestFlow.Auth.ApiKey` | Static/rotating API-key provider | Milestone B |
-| `AMiracle.RestFlow.Resilience` | Polly / `Microsoft.Extensions.Http.Resilience` integration | Milestone B |
-| `AMiracle.RestFlow.Testing` | Fake handler + request recorder | Milestone B |
-| `AMiracle.RestFlow.Gen.Core` | Parse → normalize → emit pipeline | Milestone C |
-| `AMiracle.RestFlow.Gen.Cli` | `restflow-gen` dotnet tool | Milestone C |
+| `AMiracle.RestFlow` | Core client, request builder, error model, auth primitives | Milestone A (shipped) |
+| `AMiracle.RestFlow.Gen.FieldMask` | Opt-in Roslyn source generator — emits `FieldsOf.{Type}.{Prop}` constants for types marked `[GenerateFieldsOf]` | Milestone B (shipped) |
+| `AMiracle.RestFlow.Auth.OAuth` | OAuth2 client-credentials token provider with coalesced refresh | Milestone B (shipped) |
+| `AMiracle.RestFlow.Auth.Msal` | Entra/Azure AD token provider (MSAL wrapper) | Milestone B (shipped) |
+| `AMiracle.RestFlow.Auth.ApiKey` | Static/rotating/caching API-key provider (header or query) | Milestone B (shipped) |
+| `AMiracle.RestFlow.Resilience` | `Microsoft.Extensions.Http.Resilience` integration | Milestone B (shipped) |
+| `AMiracle.RestFlow.Testing` | Fake handler + request recorder | Milestone B (shipped) |
+| `AMiracle.RestFlow.Gen.Core` | Parse → normalize → emit pipeline (OpenAPI 3.0 + 3.1 supplement) | Milestone C (shipped) |
+| `AMiracle.RestFlow.Gen.Cli` | `restflow-gen` dotnet tool | Milestone C (shipped) |
 
 ## Roadmap
 
@@ -69,55 +69,61 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 - [x] `services.AddRestFlow("name", opts)` DI extension
 - [x] Unit tests: request building, path template, query formatting, problem-details parsing, error paths
 
-### Milestone B — Satellite packages (in progress)
+### Milestone B — Satellite packages (shipped)
 
 - [x] **PATCH content type** — default to `application/merge-patch+json` per RFC 7396
 - [x] **`JsonPatch` helper** — RFC 6902 operations builder (`Add/Remove/Replace/Move/Copy/Test`)
-- [ ] **FieldMask**
+- [x] **FieldMask**
     - [x] `FieldMask<T>` (Option B — multi-expression, runtime `ExpressionVisitor`)
     - [x] Nested path support (`Customer.Address.City`)
     - [x] Raw string-path variant (`FieldMask<T>.FromPaths(...)`)
     - [x] `IFieldMaskFormatter` with defaults: `CommaSeparated`, `RepeatedKey`, `BracketArray`
     - [x] Symmetric JSON read/write (`FieldMaskJsonConverterFactory` — array-of-strings)
     - [x] Wired into `RestClientOptions` + `ApiRequest.WithFieldMask(...)`
-    - [ ] `Exclude(...)` and composition (deferred)
-    - [ ] Source generator for `FieldsOf<T>` (Option C — AOT-safe, opt-in, deferred)
-- [ ] **Auth** (deferred)
-    - [ ] `AMiracle.RestFlow.Auth.OAuth` — client-credentials, refresh, in-memory cache
-    - [ ] `AMiracle.RestFlow.Auth.Msal` — wraps `Microsoft.Identity.Client`
-    - [ ] `AMiracle.RestFlow.Auth.ApiKey` — header or query, optional rotation
-- [ ] **Resilience** (deferred)
-    - [ ] `AddRestFlowResilience()` builder extension using `Microsoft.Extensions.Http.Resilience`
-    - [ ] Standard retry/timeout/circuit-breaker defaults, user overrides
+    - [x] `Exclude(expr|path)` plus composition (`UnionWith`, `ExceptWith`, static `Union`)
+    - [x] Source generator for `FieldsOf<T>` (Option C — AOT-safe, opt-in via `[GenerateFieldsOf]`, honors `[JsonPropertyName]`)
+- [x] **Auth**
+    - [x] `AMiracle.RestFlow.Auth.OAuth` — client-credentials with coalesced refresh (single refresh call under concurrent load), refresh skew, `AdditionalParameters`, RFC 6749 §5.2 error shape
+    - [x] `AMiracle.RestFlow.Auth.Msal` — wraps `Microsoft.Identity.Client` (confidential client / client-credentials)
+    - [x] `AMiracle.RestFlow.Auth.ApiKey` — header or query placement, static / rotating / caching providers (TimeProvider-injectable)
+- [x] **Resilience**
+    - [x] `AddRestFlowResilience()` builder extension over `Microsoft.Extensions.Http.Resilience`
+    - [x] Standard retry/timeout/circuit-breaker defaults, user overrides via configure callback
 - [x] **Testing** (`AMiracle.RestFlow.Testing`)
     - [x] `FakeHttpMessageHandler` with per-route (`When(...)`) and sequenced (`EnqueueResponse`) responses
     - [x] `RequestRecorder` with `RecordedRequest` snapshots
     - [ ] XUnit + NUnit samples (deferred to Milestone D)
 
-### Milestone C — OpenAPI code generator (`AMiracle.RestFlow.Gen`)
+### Milestone C — OpenAPI code generator (`AMiracle.RestFlow.Gen`) — shipped
 
-- [ ] `AMiracle.RestFlow.Gen.Core`
-    - [ ] OpenAPI 3.0 parser (`Microsoft.OpenApi`)
-    - [ ] OpenAPI 3.1 parser (supplement where 3.0 parser falls short)
-    - [ ] Internal normalized model decoupled from parser types
-    - [ ] Emit pipeline with Scriban templates (embedded resources)
-    - [ ] Deterministic output (stable ordering for clean git diffs)
-    - [ ] Idempotent regeneration
-- [ ] `AMiracle.RestFlow.Gen.Cli` (`dotnet tool install --global AMiracle.RestFlow.Gen`)
-    - [ ] `restflow-gen --config ./restflow.json` entry point
-    - [ ] JSON config schema (spec, output, namespace, tagRenames, typeMappings, nullable, jsonContext, fieldMaskFormat)
-    - [ ] Emits plain `.cs` files (no `.csproj`); user controls compilation
-    - [ ] Emits one record per schema; one interface + implementation per tag
-    - [ ] Per-namespace `JsonSerializerContext`
-    - [ ] Handles `oneOf`/`anyOf`/`allOf` via `JsonDerivedType` discriminators
-    - [ ] `CancellationToken` on every generated method
-    - [ ] `required` modifier for required schema properties
-    - [ ] `FieldMask<T>` parameters for operations with a `fields`-style query
-    - [ ] Generates `README.generated.md` breadcrumb with spec hash + regen command
-- [ ] Fixtures
-    - [ ] `b2bCoreApiSpecification.json`
-    - [ ] `b2bCoreAdminApiSpecification.json`
-    - [ ] Synthetic spec covering `oneOf`/`allOf`/file-upload/deep nesting
+- [x] `AMiracle.RestFlow.Gen.Core`
+    - [x] OpenAPI 3.0 parser (`Microsoft.OpenApi.Readers`)
+    - [x] OpenAPI 3.1 supplement — lowers `type: [T, "null"]` → `nullable: true`, strips `$schema`/`$id`, then defers to the 3.0 parser
+    - [x] Internal normalized model decoupled from parser types (`ApiModel` / `SchemaModel` / `ServiceModel` / `OperationModel` / `TypeRef`)
+    - [x] Emit pipeline with direct C# emitters + `CodeWriter` *(revised from Scriban — simpler IR-to-text pipeline, no template DSL to debug)*
+    - [x] Deterministic output (schemas and tags ordered by ordinal)
+    - [x] Idempotent regeneration (pure function of spec + config)
+    - [x] Non-fatal `ApiModel.Warnings` surface for parser downgrades
+- [x] `AMiracle.RestFlow.Gen.Cli` (`dotnet tool install --global AMiracle.RestFlow.Gen`)
+    - [x] `restflow-gen --config ./restflow-gen.json` entry point (plus inline flags)
+    - [x] JSON config schema (`spec`, `output`, `namespace`, `clientName`, `jsonContext`, `fieldMaskFormat`, `fieldMaskKey`, `tagRenames`, `typeMappings`, `nullable`)
+    - [x] Emits plain `.cs` files (no `.csproj`); user controls compilation
+    - [x] Emits one record per schema; one interface + implementation per tag
+    - [x] Per-namespace `JsonSerializerContext` (`{ClientName}JsonContext`) — opt-in via `jsonContext: true`; registers every non-enum schema + operation response/body type
+    - [x] Handles `oneOf` with discriminator via `JsonPolymorphic` + `JsonDerivedType`
+    - [x] `anyOf` / non-discriminated `oneOf` — downgraded to `System.Text.Json.JsonElement` at reference sites, with a warning; named aliases are not emitted
+    - [x] `allOf` base-type composition (single-parent records)
+    - [x] `CancellationToken` on every generated method
+    - [x] `required` modifier for required schema properties
+    - [x] `FieldMask<T>` parameters for operations with a `fields`-style query (opt-in via `fieldMaskKey`)
+    - [x] Generates `README.generated.md` breadcrumb with spec SHA-256 + regen command
+- [x] Fixtures
+    - [x] `petstore.json` — synthetic smoke fixture covering enum / `oneOf`+discriminator / `allOf`-absent / nested refs / dict via `additionalProperties` / `FieldMask` / named and inline anyOf
+    - [x] `minimal-3.1.json` — 3.1 fixture exercising `type: [T, "null"]` lowering
+    - [ ] Customer-specific specs (deferred — land when a real consumer needs them)
+- [x] Verification
+    - [x] End-to-end test: generate from fixture → Roslyn-compile against `AMiracle.RestFlow` → assert zero errors
+    - [x] Golden-file snapshot tests — every emitted file is diffed against committed goldens; re-run with `GOLDEN_UPDATE=1` to refresh after intentional emitter changes
 
 ### Milestone D — Polish & launch
 

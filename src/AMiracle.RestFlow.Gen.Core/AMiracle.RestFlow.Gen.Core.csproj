@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- IR types are deliberately leaf-documented; per-property docs land in Milestone D polish. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <PackageId>AMiracle.RestFlow.Gen.Core</PackageId>
+    <Description>Core pipeline for the AMiracle.RestFlow OpenAPI code generator: parse → normalize → emit. Consumed by the restflow-gen CLI.</Description>
+    <PackageTags>openapi;codegen;rest;client;amiracle;restflow</PackageTags>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.OpenApi" />
+    <PackageReference Include="Microsoft.OpenApi.Readers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AMiracle.RestFlow.Gen.Cli" />
+    <InternalsVisibleTo Include="AMiracle.RestFlow.Gen.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

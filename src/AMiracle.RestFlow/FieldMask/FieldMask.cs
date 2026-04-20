@@ -59,6 +59,54 @@ public sealed class FieldMask<T>
         return this;
     }
 
+    /// <summary>Remove a previously-included member selector. No-op if absent. Chainable.</summary>
+    public FieldMask<T> Exclude(Expression<Func<T, object?>> selector)
+    {
+        if (selector is null) throw new ArgumentNullException(nameof(selector));
+        var path = MemberPath.Extract(selector);
+        _paths.Remove(path);
+        return this;
+    }
+
+    /// <summary>Remove a previously-included raw dotted path. No-op if absent. Chainable.</summary>
+    public FieldMask<T> Exclude(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Path cannot be empty.", nameof(path));
+        _paths.Remove(path);
+        return this;
+    }
+
+    /// <summary>Add every path from <paramref name="other"/> to this mask (deduplicated). Chainable.</summary>
+    public FieldMask<T> UnionWith(FieldMask<T> other)
+    {
+        if (other is null) throw new ArgumentNullException(nameof(other));
+        if (ReferenceEquals(other, this)) return this;
+        foreach (var p in other._paths)
+            if (!_paths.Contains(p, StringComparer.Ordinal)) _paths.Add(p);
+        return this;
+    }
+
+    /// <summary>Remove every path in <paramref name="other"/> from this mask. Chainable.</summary>
+    public FieldMask<T> ExceptWith(FieldMask<T> other)
+    {
+        if (other is null) throw new ArgumentNullException(nameof(other));
+        if (ReferenceEquals(other, this)) { _paths.Clear(); return this; }
+        foreach (var p in other._paths) _paths.Remove(p);
+        return this;
+    }
+
+    /// <summary>Merge two masks into a new instance (neither argument is mutated).</summary>
+    public static FieldMask<T> Union(FieldMask<T> left, FieldMask<T> right)
+    {
+        if (left is null) throw new ArgumentNullException(nameof(left));
+        if (right is null) throw new ArgumentNullException(nameof(right));
+        var merged = new FieldMask<T>();
+        foreach (var p in left._paths) merged._paths.Add(p);
+        foreach (var p in right._paths)
+            if (!merged._paths.Contains(p, StringComparer.Ordinal)) merged._paths.Add(p);
+        return merged;
+    }
+
     /// <summary>All collected paths, in insertion order, with duplicates removed.</summary>
     public IReadOnlyList<string> Paths => _paths;
 

@@ -1,0 +1,37 @@
+{
+  "openapi": "3.1.0",
+  "$schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+  "info": { "title": "Minimal 3.1", "version": "1.0.0" },
+  "paths": {
+    "/things/{id}": {
+      "get": {
+        "tags": ["Things"],
+        "operationId": "getThing",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "A thing.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Thing" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Thing": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": ["string", "null"] },
+          "count": { "type": ["integer", "null"], "format": "int32" }
+        }
+      }
+    }
+  }
+}
