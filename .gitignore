@@ -1,0 +1,32 @@
+## .NET Core
+bin/
+obj/
+out/
+[Bb]uild/
+[Pp]ublish/
+*.user
+*.suo
+*.vs/
+.vs/
+.vscode/
+.idea/
+*.DS_Store
+
+## NuGet
+*.nupkg
+*.snupkg
+
+## Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+
+## Tool outputs
+artifacts/
+TestResults/
+coverage/
+*.coverage
+*.coveragexml

@@ -1,0 +1,260 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using AMiracle.RestFlow.Json;
+
+namespace AMiracle.RestFlow;
+
+/// <summary>
+/// Thin, fluent wrapper over <see cref="HttpClient"/>.
+/// Construct one per logical API (registered via <c>AddRestFlow</c>) and share it.
+/// </summary>
+public class RestClient
+{
+    private readonly HttpClient _http;
+
+    /// <summary>Configuration passed in at construction.</summary>
+    public RestClientOptions Options { get; }
+
+    /// <summary>Construct a client with an explicit <see cref="HttpClient"/> and options.</summary>
+    public RestClient(HttpClient http, RestClientOptions? options = null)
+    {
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        Options = options ?? new RestClientOptions();
+        if (!string.IsNullOrWhiteSpace(Options.BaseAddress) && _http.BaseAddress is null)
+            _http.BaseAddress = new Uri(Options.BaseAddress, UriKind.Absolute);
+    }
+
+    // ---------- Fluent entry point ----------
+
+    /// <summary>Begin a fluent request for <paramref name="pathTemplate"/>.</summary>
+    public ApiRequest Request(string pathTemplate) => new(this, pathTemplate);
+
+    // ---------- Convenience verbs (throwing) ----------
+
+    /// <summary>Perform a <c>GET</c> and deserialize the response.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task<T?> GetAsync<T>(string path, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).GetAsync<T>();
+
+    /// <summary>Perform a <c>GET</c> with a query-parameter object and deserialize the response.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task<T?> GetAsync<T>(string path, object? query, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).WithQuery(query).GetAsync<T>();
+
+    /// <summary>Perform a <c>POST</c> with a JSON body and deserialize the response.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task<TResponse?> PostAsync<TResponse>(string path, object? body, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).PostAsync<TResponse>(body);
+
+    /// <summary>Perform a <c>POST</c> with no expected response body.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task PostAsync(string path, object? body, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).PostAsync(body);
+
+    /// <summary>Perform a <c>PUT</c> with a JSON body and deserialize the response.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task<TResponse?> PutAsync<TResponse>(string path, object? body, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).PutAsync<TResponse>(body);
+
+    /// <summary>Perform a <c>PUT</c> with no expected response body.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task PutAsync(string path, object? body, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).PutAsync(body);
+
+    /// <summary>Perform a <c>PATCH</c> with no expected response body.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task PatchAsync(string path, object? body, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).PatchAsync(body);
+
+    /// <summary>Perform a <c>DELETE</c>.</summary>
+    public Task DeleteAsync(string path, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).DeleteAsync();
+
+    // ---------- Core send ----------
+
+    /// <summary>
+    /// Send <paramref name="request"/> and deserialize the response body using reflection-based JSON.
+    /// </summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public async Task<T?> SendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            await ThrowApiExceptionAsync(response, cancellationToken).ConfigureAwait(false);
+
+        return await DeserializeBodyAsync<T>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Send <paramref name="request"/> and deserialize with the supplied <see cref="JsonTypeInfo{T}"/>.</summary>
+    public async Task<T?> SendAsync<T>(HttpRequestMessage request, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken = default)
+    {
+        if (typeInfo is null) throw new ArgumentNullException(nameof(typeInfo));
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            await ThrowApiExceptionAsync(response, cancellationToken).ConfigureAwait(false);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
+            return default;
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        return await JsonSerializer.DeserializeAsync(stream, typeInfo, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Send <paramref name="request"/> expecting no response body.</summary>
+    public async Task SendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            await ThrowApiExceptionAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Send <paramref name="request"/> and return the raw <see cref="HttpResponseMessage"/>.</summary>
+    public Task<HttpResponseMessage> SendRawAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+        => _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+    // ---------- Non-throwing variants ----------
+
+    /// <summary>Non-throwing send returning <see cref="ApiResult{T}"/>.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public async Task<ApiResult<T>> TrySendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var (problem, raw) = await ReadProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult<T>.Failure(response.StatusCode, problem, response.Headers, raw);
+        }
+
+        var value = await DeserializeBodyAsync<T>(response, cancellationToken).ConfigureAwait(false);
+        return ApiResult<T>.Success(value, response.StatusCode, response.Headers);
+    }
+
+    /// <summary>Non-throwing void send.</summary>
+    public async Task<ApiResult> TrySendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var (problem, raw) = await ReadProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure(response.StatusCode, problem, response.Headers, raw);
+        }
+        return ApiResult.Success(response.StatusCode, response.Headers);
+    }
+
+    // ---------- Helpers ----------
+
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    private async Task<T?> DeserializeBodyAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
+            return default;
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        // Peek at the first byte: some servers return an empty 200 body with no Content-Length.
+        if (stream.CanSeek && stream.Length == 0)
+            return default;
+
+        return await JsonSerializer.DeserializeAsync<T>(stream, Options.JsonOptions, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ThrowApiExceptionAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var (problem, raw) = await ReadProblemAsync(response, cancellationToken).ConfigureAwait(false);
+        string message = problem.Detail ?? problem.Title ?? response.ReasonPhrase ?? $"HTTP {(int)response.StatusCode}";
+        throw new ApiException(
+            message: message,
+            statusCode: response.StatusCode,
+            reasonPhrase: response.ReasonPhrase,
+            rawBody: raw,
+            problem: problem,
+            responseHeaders: response.Headers,
+            requestUri: response.RequestMessage?.RequestUri,
+            requestMethod: response.RequestMessage?.Method);
+    }
+
+    private static async Task<(ProblemDetails Problem, string? RawBody)> ReadProblemAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string raw = string.Empty;
+        try
+        {
+            raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // ignored; body may be unreadable
+        }
+
+        ProblemDetails problem;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            problem = new ProblemDetails
+            {
+                Status = (int)response.StatusCode,
+                Title = response.ReasonPhrase,
+            };
+            return (problem, raw);
+        }
+
+        if (LooksLikeJsonObject(raw))
+        {
+            try
+            {
+                if (LooksLikeValidationProblem(raw))
+                    problem = JsonSerializer.Deserialize(raw, RestFlowJsonContext.Default.ValidationProblemDetails) ?? new ValidationProblemDetails();
+                else
+                    problem = JsonSerializer.Deserialize(raw, RestFlowJsonContext.Default.ProblemDetails) ?? new ProblemDetails();
+            }
+            catch (JsonException)
+            {
+                problem = new ProblemDetails
+                {
+                    Status = (int)response.StatusCode,
+                    Title = response.ReasonPhrase,
+                    Detail = raw,
+                };
+            }
+        }
+        else
+        {
+            problem = new ProblemDetails
+            {
+                Status = (int)response.StatusCode,
+                Title = response.ReasonPhrase,
+                Detail = raw,
+            };
+        }
+
+        problem.Status ??= (int)response.StatusCode;
+        problem.Title ??= response.ReasonPhrase;
+        return (problem, raw);
+    }
+
+    private static bool LooksLikeJsonObject(string s)
+    {
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (char.IsWhiteSpace(c)) continue;
+            return c == '{';
+        }
+        return false;
+    }
+
+    private static bool LooksLikeValidationProblem(string raw)
+        => raw.Contains("\"errors\"", StringComparison.OrdinalIgnoreCase);
+
+    private const string ReflectionJsonCode =
+        "Reflective JSON (de)serialization. For AOT/trim, pass a JsonTypeInfo<T> overload or supply a source-generated context.";
+}

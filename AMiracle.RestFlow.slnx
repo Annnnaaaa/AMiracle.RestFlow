@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AMiracle.RestFlow/AMiracle.RestFlow.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AMiracle.RestFlow.Tests/AMiracle.RestFlow.Tests.csproj" />
+  </Folder>
+</Solution>
