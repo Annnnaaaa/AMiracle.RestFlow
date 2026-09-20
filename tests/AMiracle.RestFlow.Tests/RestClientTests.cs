@@ -257,6 +257,39 @@ public class RestClientTests
     }
 
     [Fact]
+    public async Task Validation_problem_is_parsed_when_errors_is_a_root_object()
+    {
+        var (client, handler) = MakeClient();
+        handler.ResponseStatus = HttpStatusCode.BadRequest;
+        handler.ResponseBody = """{"title":"Invalid","status":400,"errors":{"name":["required"]}}""";
+
+#pragma warning disable IL2026, IL3050
+        var result = await client.Request("api/orders").TryGetAsync<Order>();
+#pragma warning restore IL2026, IL3050
+
+        result.IsSuccess.Should().BeFalse();
+        result.Problem.Should().BeOfType<ValidationProblemDetails>()
+            .Which.Errors.Should().ContainKey("name");
+    }
+
+    [Fact]
+    public async Task Body_merely_mentioning_errors_is_not_a_validation_problem()
+    {
+        var (client, handler) = MakeClient();
+        handler.ResponseStatus = HttpStatusCode.BadRequest;
+        handler.ResponseBody = """{"title":"Bad Request","status":400,"detail":"3 errors were found upstream"}""";
+
+#pragma warning disable IL2026, IL3050
+        var result = await client.Request("api/orders").TryGetAsync<Order>();
+#pragma warning restore IL2026, IL3050
+
+        result.IsSuccess.Should().BeFalse();
+        result.Problem.Should().NotBeOfType<ValidationProblemDetails>(
+            "the word appears in detail, not as a root errors object");
+        result.Problem!.Detail.Should().Be("3 errors were found upstream");
+    }
+
+    [Fact]
     public async Task Default_headers_are_sent()
     {
         var handler = new TestHttpMessageHandler { ResponseStatus = HttpStatusCode.NoContent };

@@ -9,7 +9,6 @@
     <PackageId>AMiracle.RestFlow.Auth.OAuth</PackageId>
     <Description>OAuth2 client-credentials token provider for AMiracle.RestFlow, with in-memory refresh-aware caching.</Description>
     <PackageTags>http;rest;client;api;auth;oauth;oauth2;amiracle;restflow</PackageTags>
-    <VersionPrefix>0.1.0</VersionPrefix>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

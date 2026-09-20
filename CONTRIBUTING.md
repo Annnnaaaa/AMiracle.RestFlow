@@ -15,7 +15,7 @@ Requirements:
 - Optional but recommended: Visual Studio 2022 17.11+, JetBrains Rider 2024.2+, or VS Code with the C# Dev Kit.
 
 ```bash
-git clone https://github.com/amiracle/restflow.git
+git clone https://github.com/Annnnaaaa/AMiracle.RestFlow.git
 cd restflow
 dotnet restore AMiracle.RestFlow.slnx
 dotnet build   AMiracle.RestFlow.slnx -c Release

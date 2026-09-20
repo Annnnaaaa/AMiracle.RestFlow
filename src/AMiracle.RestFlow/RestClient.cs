@@ -76,9 +76,29 @@ public class RestClient
     public Task PatchAsync(string path, object? body, params (string Name, object? Value)[] pathParams)
         => Request(path).WithPath(pathParams).PatchAsync(body);
 
+    /// <summary>Perform a <c>PATCH</c> with a JSON body and deserialize the response.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task<TResponse?> PatchAsync<TResponse>(string path, object? body, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).PatchAsync<TResponse>(body);
+
     /// <summary>Perform a <c>DELETE</c>.</summary>
     public Task DeleteAsync(string path, params (string Name, object? Value)[] pathParams)
         => Request(path).WithPath(pathParams).DeleteAsync();
+
+    /// <summary>Perform a <c>DELETE</c> and deserialize the response.</summary>
+    [RequiresUnreferencedCode(ReflectionJsonCode)]
+    [RequiresDynamicCode(ReflectionJsonCode)]
+    public Task<TResponse?> DeleteAsync<TResponse>(string path, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).DeleteAsync<TResponse>();
+
+    /// <summary>Perform a <c>HEAD</c> and return the raw response for header inspection.</summary>
+    public Task<HttpResponseMessage> HeadAsync(string path, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).HeadAsync();
+
+    /// <summary>Perform an <c>OPTIONS</c> and return the raw response.</summary>
+    public Task<HttpResponseMessage> OptionsAsync(string path, params (string Name, object? Value)[] pathParams)
+        => Request(path).WithPath(pathParams).OptionsAsync();
 
     // ---------- Core send ----------
 
@@ -223,9 +243,9 @@ public class RestClient
         {
             raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // ignored; body may be unreadable
+            // ignored; body may be unreadable. Cancellation is not "unreadable" — let it through.
         }
 
         ProblemDetails problem;
@@ -243,10 +263,7 @@ public class RestClient
         {
             try
             {
-                if (LooksLikeValidationProblem(raw))
-                    problem = JsonSerializer.Deserialize(raw, RestFlowJsonContext.Default.ValidationProblemDetails) ?? new ValidationProblemDetails();
-                else
-                    problem = JsonSerializer.Deserialize(raw, RestFlowJsonContext.Default.ProblemDetails) ?? new ProblemDetails();
+                problem = ParseProblem(raw);
             }
             catch (JsonException)
             {
@@ -284,8 +301,23 @@ public class RestClient
         return false;
     }
 
-    private static bool LooksLikeValidationProblem(string raw)
-        => raw.Contains("\"errors\"", StringComparison.OrdinalIgnoreCase);
+    private static ProblemDetails ParseProblem(string raw)
+        => IsValidationProblem(raw)
+            ? JsonSerializer.Deserialize(raw, RestFlowJsonContext.Default.ValidationProblemDetails) ?? new ValidationProblemDetails()
+            : JsonSerializer.Deserialize(raw, RestFlowJsonContext.Default.ProblemDetails) ?? new ProblemDetails();
+
+    /// <summary>
+    /// RFC 9457 validation problems carry an <c>errors</c> object at the root. Checking the root
+    /// property rather than searching the text keeps a body whose <c>detail</c> merely mentions
+    /// "errors" from being parsed as one.
+    /// </summary>
+    private static bool IsValidationProblem(string raw)
+    {
+        using var doc = JsonDocument.Parse(raw);
+        return doc.RootElement.ValueKind == JsonValueKind.Object
+            && doc.RootElement.TryGetProperty("errors", out var errors)
+            && errors.ValueKind == JsonValueKind.Object;
+    }
 
     private const string ReflectionJsonCode =
         "Reflective JSON (de)serialization. For AOT/trim, pass a JsonTypeInfo<T> overload or supply a source-generated context.";

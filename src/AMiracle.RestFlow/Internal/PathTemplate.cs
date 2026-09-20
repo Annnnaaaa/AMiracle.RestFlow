@@ -11,13 +11,24 @@ namespace AMiracle.RestFlow.Internal;
 /// </summary>
 internal static class PathTemplate
 {
-    private static readonly ConcurrentDictionary<string, string[]> _tokenCache = new();
+    /// <summary>One piece of a parsed template: either literal text or a <c>{token}</c> name.</summary>
+    private readonly record struct Segment(string Text, bool IsToken);
+
+    private static readonly ConcurrentDictionary<string, Segment[]> _cache = new();
 
     /// <summary>
     /// Return the ordered set of token names referenced in <paramref name="template"/>.
     /// </summary>
     public static IReadOnlyList<string> GetTokenNames(string template)
-        => _tokenCache.GetOrAdd(template ?? throw new ArgumentNullException(nameof(template)), ParseTokens);
+    {
+        if (template is null) throw new ArgumentNullException(nameof(template));
+
+        var names = new List<string>();
+        foreach (var segment in Parse(template))
+            if (segment.IsToken)
+                names.Add(segment.Text);
+        return names;
+    }
 
     /// <summary>
     /// Expand <paramref name="template"/> using <paramref name="values"/>.
@@ -28,64 +39,66 @@ internal static class PathTemplate
         if (template is null) throw new ArgumentNullException(nameof(template));
         if (values is null) throw new ArgumentNullException(nameof(values));
 
-        // Fast path: no tokens in the template.
+        // Fast path: no tokens in the template, so nothing to parse or cache.
         if (template.IndexOf('{') < 0)
             return template;
 
+        var segments = Parse(template);
+
         var sb = new StringBuilder(template.Length + 16);
-        int i = 0;
-        while (i < template.Length)
+        foreach (var segment in segments)
         {
-            char c = template[i];
-            if (c == '{')
+            if (!segment.IsToken)
             {
-                int end = template.IndexOf('}', i + 1);
-                if (end < 0)
-                    throw new FormatException($"Unterminated token at position {i} in path template '{template}'.");
-
-                string name = template.Substring(i + 1, end - i - 1);
-                if (name.Length == 0)
-                    throw new FormatException($"Empty token at position {i} in path template '{template}'.");
-
-                if (!values.TryGetValue(name, out var val) || val is null)
-                    throw new InvalidOperationException($"Path template '{template}' requires value for token '{name}'.");
-
-                sb.Append(Uri.EscapeDataString(FormatValue(val)));
-                i = end + 1;
+                sb.Append(segment.Text);
+                continue;
             }
-            else
-            {
-                sb.Append(c);
-                i++;
-            }
+
+            if (!values.TryGetValue(segment.Text, out var val) || val is null)
+                throw new InvalidOperationException($"Path template '{template}' requires value for token '{segment.Text}'.");
+
+            sb.Append(Uri.EscapeDataString(FormatValue(val)));
         }
         return sb.ToString();
     }
 
-    private static string[] ParseTokens(string template)
+    /// <summary>
+    /// Split a template into literal/token segments, memoized per template string. A malformed
+    /// template throws before anything is cached, so the next call sees the same error.
+    /// </summary>
+    private static Segment[] Parse(string template) => _cache.GetOrAdd(template, static t =>
     {
-        var result = new List<string>();
-        int i = 0;
-        while (i < template.Length)
+        var result = new List<Segment>();
+        int i = 0, literalStart = 0;
+        while (i < t.Length)
         {
-            if (template[i] == '{')
-            {
-                int end = template.IndexOf('}', i + 1);
-                if (end < 0)
-                    throw new FormatException($"Unterminated token at position {i} in path template '{template}'.");
-                string name = template.Substring(i + 1, end - i - 1);
-                if (name.Length == 0)
-                    throw new FormatException($"Empty token at position {i} in path template '{template}'.");
-                result.Add(name);
-                i = end + 1;
-            }
-            else
+            if (t[i] != '{')
             {
                 i++;
+                continue;
             }
+
+            int end = t.IndexOf('}', i + 1);
+            if (end < 0)
+                throw new FormatException($"Unterminated token at position {i} in path template '{t}'.");
+
+            string name = t.Substring(i + 1, end - i - 1);
+            if (name.Length == 0)
+                throw new FormatException($"Empty token at position {i} in path template '{t}'.");
+
+            if (i > literalStart)
+                result.Add(new Segment(t[literalStart..i], IsToken: false));
+            result.Add(new Segment(name, IsToken: true));
+
+            i = end + 1;
+            literalStart = i;
         }
+
+        if (literalStart < t.Length)
+            result.Add(new Segment(t[literalStart..], IsToken: false));
+
         return result.ToArray();
-    }
+    });
 
     internal static string FormatValue(object value) => value switch
     {

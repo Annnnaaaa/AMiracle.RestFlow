@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using AMiracle.RestFlow.Auth;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AMiracle.RestFlow.DependencyInjection;
 
@@ -44,7 +45,8 @@ public static class ServiceCollectionExtensions
         });
 
         // Convenience: if this is the first (or only) registration, also resolve by type.
-        services.AddTransient(sp => sp.GetRequiredKeyedService<RestClient>(name));
+        // TryAdd, so the first registration wins — AddTransient would make it the last.
+        services.TryAddTransient(sp => sp.GetRequiredKeyedService<RestClient>(name));
 
         return builder;
     }
@@ -53,13 +55,25 @@ public static class ServiceCollectionExtensions
     /// Attach an <see cref="AuthenticationHandler"/> backed by <typeparamref name="TProvider"/>
     /// to the <see cref="HttpClient"/> pipeline for this logical client.
     /// </summary>
+    /// <remarks>
+    /// The provider is a singleton keyed by the logical client's name: <see cref="IHttpClientFactory"/>
+    /// recycles the handler chain roughly every two minutes, so a provider scoped to the handler would
+    /// throw away its token cache on that schedule. Keying it means two logical clients can each have
+    /// their own provider instead of the last registration winning for both. Disposal is the container's.
+    /// </remarks>
     public static IHttpClientBuilder AddTokenProvider<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TProvider>(this IHttpClientBuilder builder)
         where TProvider : class, ITokenProvider
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Services.AddTransient<TProvider>();
-        builder.Services.AddTransient(sp => new AuthenticationHandler(sp.GetRequiredService<TProvider>()));
-        builder.AddHttpMessageHandler<AuthenticationHandler>();
+
+        var name = builder.Name;
+        builder.Services.TryAddKeyedSingleton<TProvider>(name);
+        builder.Services.TryAddSingleton(sp => sp.GetRequiredKeyedService<TProvider>(name));
+
+        // Build the handler from a factory rather than registering AuthenticationHandler by type:
+        // a by-type registration is shared, so wiring a second client would replace the first
+        // client's provider. The handler itself stays transient, as IHttpClientFactory requires.
+        builder.AddHttpMessageHandler(sp => new AuthenticationHandler(sp.GetRequiredKeyedService<TProvider>(name)));
         return builder;
     }
 }

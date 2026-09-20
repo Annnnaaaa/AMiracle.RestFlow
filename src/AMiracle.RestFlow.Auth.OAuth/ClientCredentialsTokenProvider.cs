@@ -55,7 +55,7 @@ public sealed class ClientCredentialsTokenProvider : ITokenProvider, IDisposable
 
             var (token, lifetime) = await FetchAsync(cancellationToken).ConfigureAwait(false);
             _cachedToken = token;
-            _expires = _time.GetUtcNow().Add(lifetime - _options.RefreshSkew);
+            _expires = _time.GetUtcNow().Add(CacheWindow(lifetime));
             return token;
         }
         finally
@@ -77,6 +77,20 @@ public sealed class ClientCredentialsTokenProvider : ITokenProvider, IDisposable
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// How long a freshly fetched token may be served from cache.
+    /// Subtracting the skew from a short-lived token can land the expiry in the past — a token with
+    /// <c>expires_in</c> at or below <see cref="OAuthClientCredentialsOptions.RefreshSkew"/> (60s by
+    /// default) would be born expired and every single request would hit the token endpoint. Never
+    /// give back less than half the lifetime.
+    /// </summary>
+    private TimeSpan CacheWindow(TimeSpan lifetime)
+    {
+        var afterSkew = lifetime - _options.RefreshSkew;
+        var half = lifetime / 2;
+        return afterSkew > half ? afterSkew : half;
     }
 
     private async Task<(string Token, TimeSpan Lifetime)> FetchAsync(CancellationToken cancellationToken)

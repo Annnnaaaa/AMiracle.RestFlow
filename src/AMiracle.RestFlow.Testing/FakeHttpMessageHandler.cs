@@ -117,20 +117,30 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
         private readonly Rule _rule;
         internal RuleBuilder(Rule rule) { _rule = rule; }
 
+        /// <summary>How many requests this rule has matched so far — assert call counts per route.</summary>
+        public int HitCount => _rule.HitCount;
+
         /// <summary>Respond with the given status, body, and content type.</summary>
-        public void Respond(HttpStatusCode status, string body = "", string contentType = "application/json")
-            => _rule.Canned = new CannedResponse(status, body, contentType);
+        /// <returns>This builder, so the rule can be held on to and its <see cref="HitCount"/> asserted.</returns>
+        public RuleBuilder Respond(HttpStatusCode status, string body = "", string contentType = "application/json")
+        {
+            _rule.Canned = new CannedResponse(status, body, contentType);
+            return this;
+        }
 
         /// <summary>Respond with a JSON body (content-type <c>application/json</c>).</summary>
-        public void RespondJson(string json, HttpStatusCode status = HttpStatusCode.OK)
+        public RuleBuilder RespondJson(string json, HttpStatusCode status = HttpStatusCode.OK)
             => Respond(status, json, "application/json");
 
         /// <summary>Respond with an RFC 7807 Problem Details body (content-type <c>application/problem+json</c>).</summary>
-        public void RespondProblem(string json, HttpStatusCode status)
+        public RuleBuilder RespondProblem(string json, HttpStatusCode status)
             => Respond(status, json, "application/problem+json");
 
         /// <summary>Respond with a fully custom handler delegate.</summary>
-        public void RespondWith(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder)
-            => _rule.Responder = responder;
+        public RuleBuilder RespondWith(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder)
+        {
+            _rule.Responder = responder;
+            return this;
+        }
     }
 }

@@ -9,7 +9,6 @@
     <PackageId>AMiracle.RestFlow.Gen.Core</PackageId>
     <Description>Core pipeline for the AMiracle.RestFlow OpenAPI code generator: parse → normalize → emit. Consumed by the restflow-gen CLI.</Description>
     <PackageTags>openapi;codegen;rest;client;amiracle;restflow</PackageTags>
-    <VersionPrefix>0.1.0</VersionPrefix>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

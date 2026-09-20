@@ -1,5 +1,6 @@
 using AMiracle.RestFlow.Auth;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AMiracle.RestFlow.Auth.OAuth;
 
@@ -21,22 +22,21 @@ public static class OAuthServiceCollectionExtensions
         configure(opts);
 
         var services = builder.Services;
-        var tokenHttpName = $"{builder.Name}::OAuthTokenEndpoint";
+        var name = builder.Name;
+        var tokenHttpName = $"{name}::OAuthTokenEndpoint";
         services.AddHttpClient(tokenHttpName);
 
-        services.AddSingleton<ClientCredentialsTokenProvider>(sp =>
+        // Keyed by logical client: wiring a second client must not replace the first one's
+        // provider (and with it, its token cache).
+        services.AddKeyedSingleton<ClientCredentialsTokenProvider>(name, (sp, _) =>
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();
             return new ClientCredentialsTokenProvider(factory.CreateClient(tokenHttpName), opts);
         });
+        services.TryAddSingleton(sp => sp.GetRequiredKeyedService<ClientCredentialsTokenProvider>(name));
 
-        services.AddTransient(sp =>
-        {
-            var provider = sp.GetRequiredService<ClientCredentialsTokenProvider>();
-            return new AuthenticationHandler(provider);
-        });
-
-        builder.AddHttpMessageHandler<AuthenticationHandler>();
+        builder.AddHttpMessageHandler(sp =>
+            new AuthenticationHandler(sp.GetRequiredKeyedService<ClientCredentialsTokenProvider>(name)));
         return builder;
     }
 }

@@ -18,6 +18,50 @@ internal static class Names
         "ushort","using","virtual","void","volatile","while",
     };
 
+    /// <summary>
+    /// Type names that the <c>using</c> directives in every emitted file already bring into scope.
+    /// A schema called <c>String</c> or <c>Object</c> would otherwise produce a record whose every
+    /// reference site is ambiguous with the <c>System</c> one (CS0104). Not exhaustive — it covers
+    /// the names a real spec plausibly uses.
+    /// </summary>
+    private static readonly HashSet<string> ImportedTypeNames = new(StringComparer.Ordinal)
+    {
+        // System
+        "Object", "String", "Boolean", "Byte", "SByte", "Char", "Int16", "Int32", "Int64",
+        "UInt16", "UInt32", "UInt64", "Single", "Double", "Decimal", "DateTime", "DateOnly",
+        "TimeOnly", "DateTimeOffset", "TimeSpan", "Guid", "Uri", "Type", "Array", "Exception",
+        "Attribute", "Enum", "Delegate", "Action", "Func", "Convert", "Math", "Random", "Version",
+        "Range", "Index", "Span", "Memory", "Tuple", "Nullable", "Lazy", "Environment", "Console",
+        "EventArgs", "EventHandler", "Predicate", "Comparison", "Activator", "Buffer", "Progress",
+        // System.Collections.Generic
+        "List", "Dictionary", "HashSet", "Queue", "Stack", "LinkedList", "SortedList", "SortedSet",
+        "SortedDictionary", "KeyValuePair", "Comparer", "EqualityComparer", "IEnumerable",
+        "ICollection", "IList", "IDictionary", "ISet", "IReadOnlyList", "IReadOnlyDictionary",
+        "IReadOnlyCollection", "IComparer", "IEqualityComparer",
+        // System.Threading / System.Threading.Tasks
+        "CancellationToken", "CancellationTokenSource", "Timer", "Task", "ValueTask",
+        "TaskCompletionSource", "Parallel",
+        // System.Net.Http
+        "HttpClient", "HttpMethod", "HttpContent", "HttpRequestMessage", "HttpResponseMessage",
+        "StringContent", "ByteArrayContent", "StreamContent", "MultipartContent",
+        "MultipartFormDataContent", "FormUrlEncodedContent", "DelegatingHandler", "HttpMessageHandler",
+        // AMiracle.RestFlow / AMiracle.RestFlow.FieldMask
+        "RestClient", "RestClientOptions", "ApiRequest", "ApiResult", "ApiException",
+        "ProblemDetails", "ValidationProblemDetails", "FieldMask", "FieldMaskFormatters",
+        "IFieldMaskFormatter",
+    };
+
+    /// <summary>
+    /// PascalCase a schema name for use as an emitted type, stepping around names the generated
+    /// files' <c>using</c> directives already occupy. Deterministic, so declaration and reference
+    /// sites always agree.
+    /// </summary>
+    public static string TypeName(string input)
+    {
+        var name = Pascal(input);
+        return ImportedTypeNames.Contains(name) ? name + "Model" : name;
+    }
+
     public static string Pascal(string input)
     {
         if (string.IsNullOrWhiteSpace(input)) return "_";
@@ -45,13 +89,14 @@ internal static class Names
     {
         var parts = new List<string>();
         var current = new StringBuilder();
-        foreach (var ch in input)
+        for (int i = 0; i < input.Length; i++)
         {
+            char ch = input[i];
             if (ch == '_' || ch == '-' || ch == ' ' || ch == '.' || ch == '/' || ch == ':')
             {
                 if (current.Length > 0) { parts.Add(current.ToString()); current.Clear(); }
             }
-            else if (char.IsUpper(ch) && current.Length > 0 && char.IsLower(current[^1]))
+            else if (char.IsUpper(ch) && current.Length > 0 && IsWordBoundary(input, i, current[^1]))
             {
                 parts.Add(current.ToString()); current.Clear(); current.Append(ch);
             }
@@ -63,6 +108,17 @@ internal static class Names
         if (current.Length > 0) parts.Add(current.ToString());
         return parts;
     }
+
+    /// <summary>
+    /// Decide whether the upper-case character at <paramref name="index"/> starts a new word.
+    /// Two cases: the usual camelCase hump after a lower-case letter or digit, and the end of an
+    /// acronym run — the <c>S</c> in <c>HTTPServer</c>, which is upper-case but followed by a
+    /// lower-case letter, and so belongs to the next word rather than the acronym.
+    /// </summary>
+    private static bool IsWordBoundary(string input, int index, char previous)
+        => char.IsLower(previous)
+        || char.IsDigit(previous)
+        || (index + 1 < input.Length && char.IsLower(input[index + 1]));
 
     private static string Capitalize(string s)
         => s.Length == 0 ? s : char.ToUpper(s[0], CultureInfo.InvariantCulture) + s[1..].ToLower(CultureInfo.InvariantCulture);

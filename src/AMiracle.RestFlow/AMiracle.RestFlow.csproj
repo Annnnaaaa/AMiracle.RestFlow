@@ -9,7 +9,6 @@
     <PackageId>AMiracle.RestFlow</PackageId>
     <Description>Fluent, AOT-ready REST client for .NET. Small, precise, universal — one way to call any REST API.</Description>
     <PackageTags>http;rest;client;api;fluent;aot;openapi</PackageTags>
-    <VersionPrefix>0.1.0</VersionPrefix>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

@@ -10,7 +10,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - **AOT-safe send surface.** `JsonTypeInfo` overloads for every verb — `PostAsync(body, bodyTypeInfo, responseTypeInfo)`, `PutAsync`, `PatchAsync`, `DeleteAsync`, the generic `SendAsync`, and non-throwing `TryGetAsync` / `TryPostAsync` / `TryPutAsync` / `TryPatchAsync`. Previously only `GetAsync<T>(JsonTypeInfo<T>)` existed, so anything past a GET fell back to reflection.
 - **Body-less write verbs.** `PostAsync(ct)` / `PutAsync(ct)` / `PatchAsync(ct)` and their response-returning counterparts, plus `GetAsync(ct)` for responses with no body, `DeleteAsync(body, ct)`, and `SendAsync(method, ct)`.
-- **Generator fixture `operation-shapes.json`** covering every (verb × body × response) combination, with goldens and compile tests.
+- **Generator fixture `operation-shapes.json`** covering every (verb × body × response) combination, with goldens and compile tests, and `colliding-names.json` for name collisions and acronym runs.
+- **`RestClient` conveniences** the README already advertised: `HeadAsync`, `OptionsAsync`, `PatchAsync<T>`, `DeleteAsync<T>`.
+- **`FakeHttpMessageHandler.RuleBuilder.HitCount`** so tests can assert per-route call counts. The `Respond*` methods now return the builder for chaining.
+- **`AuthenticationHandler.MaxRetryBufferSize`** (default 1 MiB) bounding how much of a request body is buffered to make a 401 retry possible.
 
 ### Fixed
 
@@ -20,11 +23,27 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - **An empty `200` with no `Content-Length`** (a chunked empty body) returns `default` instead of throwing `JsonException`. The old guard read `Stream.Length` on a non-seekable network stream, so it never fired against a real server; the `JsonTypeInfo` path had no guard at all.
 - **`MsalTokenProvider.InvalidateAsync` is no longer a no-op**: it arms a one-shot force-refresh so the retry after a `401` acquires a new token rather than re-sending the rejected one.
 - **CI could not build the solution.** The workflows installed only the .NET 8 SDK, which cannot read a `.slnx`; they now install 9.0.x alongside it, and a `global.json` records the minimum. CI also triggers on `master`, not just `main`.
+- **Token providers are singletons again.** `AddTokenProvider<T>` registered the provider as transient, so `IHttpClientFactory` threw away a caching provider's tokens every time it recycled the handler chain (about every two minutes). Providers are now singletons keyed by logical client, and the container disposes them.
+- **Wiring a second client no longer hijacks the first one's credentials.** `AddTokenProvider`, `AddApiKey`, `AddOAuthClientCredentials` and `AddMsalClientCredentials` registered their handler by type, so the last registration won for *every* client. Handlers are now built per client from a factory.
+- **`AddRestFlow`'s unkeyed `RestClient` resolves to the first registration**, as documented — `AddTransient` made it the last.
+- **A `401` retry now re-sends the request body.** A one-shot body (a `StreamContent` upload) was replayed empty; bodies up to `MaxRetryBufferSize` are buffered first, and larger ones surface the `401` instead of silently sending nothing.
+- **A `401` is no longer retried when it cannot help.** If the token after invalidation is the one the server just rejected — bad credentials, or a provider with nothing to invalidate — the `401` is returned rather than costing a second round trip on every call.
+- **Short-lived OAuth tokens are cached again.** An `expires_in` at or below `RefreshSkew` (60s by default) put the expiry in the past, sending every request to the token endpoint; the cache window is now at least half the token's lifetime.
+- **Validation problems are detected by their root `errors` object**, not by searching the body text — a `detail` string mentioning "errors" was being parsed as a `ValidationProblemDetails`.
+- **A failure reading an error body no longer swallows cancellation.**
+- **`PathTemplate` actually caches.** The parse cache was only fed by `GetTokenNames`, which nothing but tests called, so `Expand` re-parsed the template on every request.
+- **Non-generic `ApiResult.IsSuccess`** carries the `[MemberNotNullWhen]` its generic twin has.
+- **Generator name handling.** Acronym runs split correctly (`HTTPServer` → `HttpServer`, was `Httpserver`), and a schema whose name collides with a type the generated files import (`String`, `Task`, `List`, …) is emitted with a `Model` suffix and a warning instead of producing code that cannot compile.
+- **Package metadata.** `VersionPrefix` was stale at `0.1.0` in eight projects and missing entirely from `Gen.FieldMask` (which would have shipped as `1.0.0`); it now lives once in `Directory.Build.props`. Repository URLs pointed at a repo that does not exist.
+- Dropped the `Scriban` pin — nothing referenced it. Bumped MSAL to 4.90.0 and xunit to 2.9.3.
 
 ### Changed
 
 - Generated service files now include `using System.Net.Http;` (needed by `HttpMethod` and `HttpResponseMessage` at the new call sites). Regenerate your clients after upgrading.
 - Hand-written `PostAsync(cancellationToken)` / `PutAsync` / `PatchAsync` calls now resolve to the new body-less overloads. They previously bound the token to the `object? body` parameter and sent a serialized `CancellationToken` as the request body; pass `(object?)null` explicitly if you somehow relied on that.
+- Generated type names change where a schema name contains an acronym run or collides with an imported type. Regenerate and expect renames such as `Httpserver` → `HttpServer`.
+- `AuthenticationHandler` is no longer resolvable from the container as a service — it is constructed per client. Nothing should have been resolving it directly.
+- The `JsonOptions` documentation claimed enums serialize as strings by default; they do not, and the default is unchanged. Generated enums carry `[JsonConverter(typeof(JsonStringEnumConverter))]` on the type, which is the AOT-safe way to get strings; the doc now says how to opt in for hand-written enums. Switching the default would silently change the wire format for every existing consumer.
 
 ## [0.2.0]
 
@@ -58,6 +77,6 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - `AMiracle.RestFlow.Gen.Core` + `AMiracle.RestFlow.Gen.Cli` — OpenAPI 3.0 → C# client generator emitting typed DTOs, endpoints, and a `JsonSerializerContext`.
 - `AddRestFlow(...)` DI extension composing with `IHttpClientFactory`.
 
-[Unreleased]: https://github.com/amiracle/restflow/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/amiracle/restflow/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/amiracle/restflow/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Annnnaaaa/AMiracle.RestFlow/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Annnnaaaa/AMiracle.RestFlow/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Annnnaaaa/AMiracle.RestFlow/releases/tag/v0.1.0

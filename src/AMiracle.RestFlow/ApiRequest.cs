@@ -43,7 +43,19 @@ public sealed class ApiRequest
         _bodyContent = bodyContent;
     }
 
-    /// <summary>Create a copy of this request for reuse.</summary>
+    /// <summary>
+    /// Create a copy of this request for reuse. Path values, query parameters and headers are
+    /// copied; the body is not duplicated.
+    /// </summary>
+    /// <remarks>
+    /// A JSON body is not part of a request's state at all — it is passed to the send verb and
+    /// serialized there — so a clone never carries one and each clone supplies its own. A body set
+    /// with <see cref="WithContent"/> is shared by reference: the same <see cref="HttpContent"/>
+    /// instance goes out on every clone, which is fine for a re-readable content type such as
+    /// <see cref="ByteArrayContent"/> or <see cref="StringContent"/>, but a one-shot
+    /// <see cref="StreamContent"/> will be empty on the second send. Call
+    /// <see cref="WithContent"/> on each clone when the body is single-use.
+    /// </remarks>
     public ApiRequest Clone() => new(_client, _pathTemplate, _pathValues, _queryParams, _headers, _bodyContent);
 
     /// <summary>Set a path token value (e.g. <c>{id}</c>).</summary>

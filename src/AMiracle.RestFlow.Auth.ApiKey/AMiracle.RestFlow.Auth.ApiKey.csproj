@@ -9,7 +9,6 @@
     <PackageId>AMiracle.RestFlow.Auth.ApiKey</PackageId>
     <Description>API-key authentication satellite for AMiracle.RestFlow: header- or query-based keys with optional rotation.</Description>
     <PackageTags>http;rest;client;api;auth;apikey;amiracle;restflow</PackageTags>
-    <VersionPrefix>0.1.0</VersionPrefix>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

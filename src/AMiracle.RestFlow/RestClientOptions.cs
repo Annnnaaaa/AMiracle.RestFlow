@@ -20,8 +20,18 @@ public sealed class RestClientOptions
 
     /// <summary>
     /// <see cref="JsonSerializerOptions"/> used for request bodies and typed response deserialization.
-    /// Defaults to a case-insensitive profile with enum-string conversion.
+    /// Defaults to <see cref="JsonSerializerDefaults.Web"/> — camelCase names, case-insensitive
+    /// matching on read — with <c>null</c> properties omitted on write.
     /// </summary>
+    /// <remarks>
+    /// Enums are serialized as numbers unless the enum itself opts in, which is what generated
+    /// enums do (<c>[JsonConverter(typeof(JsonStringEnumConverter))]</c> on the type). That keeps
+    /// the default AOT-friendly. To get strings for hand-written enums across the board, add the
+    /// converter yourself — preferring the generic form under AOT:
+    /// <code>
+    /// options.JsonOptions.Converters.Add(new JsonStringEnumConverter&lt;OrderStatus&gt;());
+    /// </code>
+    /// </remarks>
     public JsonSerializerOptions JsonOptions { get; set; } = CreateDefaultJsonOptions();
 
     /// <summary>

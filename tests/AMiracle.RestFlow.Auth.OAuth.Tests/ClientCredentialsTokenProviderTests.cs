@@ -122,6 +122,36 @@ public class ClientCredentialsTokenProviderTests
     }
 
     [Fact]
+    public async Task Token_shorter_than_the_skew_is_still_cached()
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var fake = new FakeHttpMessageHandler();
+        var count = 0;
+        fake.When(_ => true).RespondWith((_, _) =>
+        {
+            count++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"access_token\":\"t" + count + "\",\"expires_in\":30}", System.Text.Encoding.UTF8, "application/json"),
+            });
+        });
+
+        // expires_in (30s) is below the default 60s skew: subtracting it would put the expiry in
+        // the past and send every single request to the token endpoint.
+        var provider = new ClientCredentialsTokenProvider(new HttpClient(fake), BaseOptions(), time);
+
+        (await provider.GetTokenAsync()).Should().Be("t1");
+        time.Advance(TimeSpan.FromSeconds(10));
+        (await provider.GetTokenAsync()).Should().Be("t1");
+
+        fake.Recorder.Count.Should().Be(1, "a short-lived token still gets half its lifetime of cache");
+
+        // ...and it does expire: half of 30s is 15s.
+        time.Advance(TimeSpan.FromSeconds(10));
+        (await provider.GetTokenAsync()).Should().Be("t2");
+    }
+
+    [Fact]
     public async Task Non_success_raises_OAuthException_with_error_fields()
     {
         var fake = new FakeHttpMessageHandler();

@@ -29,8 +29,9 @@ public static class ApiKeyServiceCollectionExtensions
         var opts = new ApiKeyOptions();
         configure?.Invoke(opts);
 
-        builder.Services.AddTransient(_ => new ApiKeyHandler(provider, opts));
-        builder.AddHttpMessageHandler<ApiKeyHandler>();
+        // Built from a factory rather than registered by type: a by-type registration is shared,
+        // so wiring a second client would give both clients the last client's key.
+        builder.AddHttpMessageHandler(_ => new ApiKeyHandler(provider, opts));
         return builder;
     }
 }

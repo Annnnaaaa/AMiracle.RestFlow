@@ -109,7 +109,9 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
     - [x] JSON config schema (`spec`, `output`, `namespace`, `clientName`, `jsonContext`, `fieldMaskFormat`, `fieldMaskKey`, `tagRenames`, `typeMappings`, `nullable`)
     - [x] Emits plain `.cs` files (no `.csproj`); user controls compilation
     - [x] Emits one record per schema; one interface + implementation per tag
-    - [x] Per-namespace `JsonSerializerContext` (`{ClientName}JsonContext`) — opt-in via `jsonContext: true`; registers every non-enum schema + operation response/body type
+    - [x] Per-namespace `JsonSerializerContext` (`{ClientName}JsonContext`) — opt-in via `jsonContext: true`; registers every non-enum schema + operation response/body type, each with a pinned `TypeInfoPropertyName`
+    - [x] Generated call sites go through that context (`Ctx.Default.Pet`) when it is enabled, so published AOT builds are warning-free; without it they use the reflection overloads
+    - [x] Schema names that collide with imported types (`String`, `Task`, …) are suffixed, with a warning; acronym runs split properly (`HTTPServer` → `HttpServer`)
     - [x] Handles `oneOf` with discriminator via `JsonPolymorphic` + `JsonDerivedType`
     - [x] `anyOf` / non-discriminated `oneOf` — downgraded to `System.Text.Json.JsonElement` at reference sites, with a warning; named aliases are not emitted
     - [x] `allOf` base-type composition (single-parent records)
@@ -120,6 +122,8 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 - [x] Fixtures
     - [x] `petstore.json` — synthetic smoke fixture covering enum / `oneOf`+discriminator / `allOf`-absent / nested refs / dict via `additionalProperties` / `FieldMask` / named and inline anyOf
     - [x] `minimal-3.1.json` — 3.1 fixture exercising `type: [T, "null"]` lowering
+    - [x] `operation-shapes.json` — every (verb × body × response) combination, including body-less `POST`/`PUT`/`PATCH`, `DELETE`/`GET` with a body, and `HEAD`/`OPTIONS`
+    - [x] `colliding-names.json` — schema names that clash with imported types, plus acronym runs
     - [ ] Customer-specific specs (deferred — land when a real consumer needs them)
 - [x] Verification
     - [x] End-to-end test: generate from fixture → Roslyn-compile against `AMiracle.RestFlow` → assert zero errors

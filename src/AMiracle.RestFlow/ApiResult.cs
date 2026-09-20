@@ -22,6 +22,7 @@ public readonly record struct ApiResult
     public string? RawBody { get; }
 
     /// <summary><c>true</c> when the response status indicated success.</summary>
+    [MemberNotNullWhen(false, nameof(Problem))]
     public bool IsSuccess => Problem is null && (int)StatusCode is >= 200 and < 300;
 
     private ApiResult(HttpStatusCode statusCode, HttpResponseHeaders? headers, ProblemDetails? problem, string? rawBody)

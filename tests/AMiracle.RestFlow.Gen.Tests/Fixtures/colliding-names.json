@@ -1,0 +1,61 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Colliding names",
+    "version": "1.0.0",
+    "description": "Schema names that clash with types the generated files import, plus acronym runs."
+  },
+  "paths": {
+    "/things": {
+      "get": {
+        "tags": ["Things"],
+        "operationId": "getThing",
+        "responses": {
+          "200": {
+            "description": "A thing.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/String" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Things"],
+        "operationId": "createThing",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HTTPServer" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "The task.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Task" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "String": {
+        "type": "object",
+        "required": ["value"],
+        "properties": { "value": { "type": "string" } }
+      },
+      "Task": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string" },
+          "server": { "$ref": "#/components/schemas/HTTPServer" }
+        }
+      },
+      "HTTPServer": {
+        "type": "object",
+        "required": ["host"],
+        "properties": {
+          "host": { "type": "string" },
+          "httpPort": { "type": "integer", "format": "int32" }
+        }
+      }
+    }
+  }
+}

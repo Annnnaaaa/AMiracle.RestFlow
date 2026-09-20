@@ -7,7 +7,6 @@
     <PackageId>AMiracle.RestFlow.Resilience</PackageId>
     <Description>Resilience (retry / timeout / circuit breaker) for AMiracle.RestFlow via Microsoft.Extensions.Http.Resilience.</Description>
     <PackageTags>http;rest;client;api;resilience;retry;polly;amiracle;restflow</PackageTags>
-    <VersionPrefix>0.1.0</VersionPrefix>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

@@ -7,7 +7,6 @@
     <PackageId>AMiracle.RestFlow.Auth.Msal</PackageId>
     <Description>MSAL-based token provider for AMiracle.RestFlow (Entra ID / Azure AD client-credentials).</Description>
     <PackageTags>http;rest;client;api;auth;msal;entra;azuread;amiracle;restflow</PackageTags>
-    <VersionPrefix>0.1.0</VersionPrefix>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

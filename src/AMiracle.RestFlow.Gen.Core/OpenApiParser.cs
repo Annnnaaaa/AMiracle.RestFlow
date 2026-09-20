@@ -107,7 +107,9 @@ public sealed class OpenApiParser
             if (config.TypeMappings.ContainsKey(specName)) continue; // mapped externally; skip emission
             if (ctx.JsonElementAliases.Contains(specName)) continue; // aliased to JsonElement; no record emitted
 
-            var name = Names.Pascal(specName);
+            var name = Names.TypeName(specName);
+            if (!string.Equals(name, Names.Pascal(specName), StringComparison.Ordinal))
+                ctx.Warnings.Add($"Schema '{specName}' collides with a type the generated files import; emitted as '{name}'.");
 
             if (schema.Enum is { Count: > 0 } && string.Equals(schema.Type, "string", StringComparison.Ordinal))
             {
@@ -134,7 +136,7 @@ public sealed class OpenApiParser
                         var mappedKey = schema.Discriminator.Mapping
                             ?.FirstOrDefault(kv => kv.Value.EndsWith("/" + id, StringComparison.Ordinal)).Key
                             ?? id;
-                        derived[mappedKey] = Names.Pascal(id);
+                        derived[mappedKey] = Names.TypeName(id);
                     }
                 }
                 result.Add(new SchemaModel
@@ -158,7 +160,7 @@ public sealed class OpenApiParser
                 Name = name,
                 Kind = SchemaKind.Record,
                 Description = schema.Description,
-                BaseName = baseName is null ? null : Names.Pascal(baseName),
+                BaseName = baseName is null ? null : Names.TypeName(baseName),
                 Properties = properties,
             });
         }
@@ -224,7 +226,7 @@ public sealed class OpenApiParser
                 return TypeRef.Primitive(mapped, nullable);
             if (ctx.JsonElementAliases.Contains(id))
                 return TypeRef.Primitive("System.Text.Json.JsonElement", nullable);
-            return TypeRef.Schema(Names.Pascal(id), nullable);
+            return TypeRef.Schema(Names.TypeName(id), nullable);
         }
 
         if (IsNonDiscriminatedUnion(schema))
