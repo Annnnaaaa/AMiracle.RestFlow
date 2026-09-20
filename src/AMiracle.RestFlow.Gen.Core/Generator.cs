@@ -38,15 +38,19 @@ public sealed class Generator
 
     private static IEnumerable<EmittedFile> EmitAll(ApiModel model, GeneratorConfig config)
     {
+        // The JSON context and the clients that call into it are two halves of one contract,
+        // so the binding between them is resolved once and shared by both emitters.
+        var jsonContext = config.JsonContext ? JsonContextBinding.Create(model, config) : null;
+
         foreach (var schema in model.Schemas)
             yield return ModelEmitter.Emit(schema, model);
 
         foreach (var svc in model.Services)
-            foreach (var f in ServiceEmitter.Emit(svc, model))
+            foreach (var f in ServiceEmitter.Emit(svc, model, jsonContext))
                 yield return f;
 
-        if (config.JsonContext)
-            yield return JsonContextEmitter.Emit(model, config);
+        if (jsonContext is not null)
+            yield return JsonContextEmitter.Emit(model, jsonContext);
     }
 
     private static string EmitBreadcrumb(ApiModel model, GeneratorConfig config) => $"""

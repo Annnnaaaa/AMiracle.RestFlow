@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AMiracle.RestFlow;
@@ -22,6 +23,6 @@ public sealed class Owners : IOwners
     {
         var _req = _client.Request("owners/{ownerId}");
         _req.WithPath("ownerId", ownerId);
-        return (await _req.GetAsync<Owner?>(cancellationToken).ConfigureAwait(false))!;
+        return (await _req.GetAsync(PetstoreClientJsonContext.Default.Owner, cancellationToken).ConfigureAwait(false))!;
     }
 }

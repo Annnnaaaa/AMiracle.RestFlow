@@ -14,21 +14,23 @@ public class GoldenFileTests
 {
     private const string GoldenDirName = "Goldens";
 
-    [Fact]
-    public async Task Petstore_emission_matches_goldens()
+    [Theory]
+    [InlineData("petstore.json", "Example.Petstore", "PetstoreClient", "petstore")]
+    [InlineData("operation-shapes.json", "Example.Shapes", "OrdersClient", "operation-shapes")]
+    public async Task Emission_matches_goldens(string fixture, string ns, string clientName, string goldenDir)
     {
         var cfg = new GeneratorConfig
         {
-            Spec = Path.Combine(AppContext.BaseDirectory, "Fixtures", "petstore.json"),
-            Namespace = "Example.Petstore",
-            ClientName = "PetstoreClient",
+            Spec = Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture),
+            Namespace = ns,
+            ClientName = clientName,
             JsonContext = true,
         };
 
         var result = await new Generator().GenerateAsync(cfg);
 
-        var goldenRoot = Path.Combine(AppContext.BaseDirectory, "Fixtures", GoldenDirName, "petstore");
-        var sourceGoldenRoot = ResolveSourceGoldenRoot("petstore");
+        var goldenRoot = Path.Combine(AppContext.BaseDirectory, "Fixtures", GoldenDirName, goldenDir);
+        var sourceGoldenRoot = ResolveSourceGoldenRoot(goldenDir);
 
         if (Environment.GetEnvironmentVariable("GOLDEN_UPDATE") == "1")
         {

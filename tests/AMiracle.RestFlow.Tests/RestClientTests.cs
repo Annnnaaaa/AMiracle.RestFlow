@@ -203,6 +203,60 @@ public class RestClientTests
     }
 
     [Fact]
+    public async Task Chunked_harness_reproduces_the_shape_the_old_guard_missed()
+    {
+        var response = ChunkedResponse.Create(HttpStatusCode.OK, string.Empty);
+
+        // Both of these are what made the old check ineffective against a real server:
+        // no Content-Length to compare against 0, and a stream that cannot report its length.
+        response.Content.Headers.ContentLength.Should().BeNull();
+        (await response.Content.ReadAsStreamAsync()).CanSeek.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Empty_200_without_content_length_returns_default_for_typed_get()
+    {
+        var (client, handler) = MakeClient();
+        handler.Responder = (_, _) => Task.FromResult(ChunkedResponse.Create(HttpStatusCode.OK, string.Empty));
+
+#pragma warning disable IL2026, IL3050
+        var result = await client.GetAsync<Order>("api/orders/{id}", ("id", 1));
+#pragma warning restore IL2026, IL3050
+
+        result.Should().BeNull("an empty chunked 200 body is not a JSON parse failure");
+    }
+
+    [Fact]
+    public async Task Empty_200_without_content_length_returns_default_for_try_send()
+    {
+        var (client, handler) = MakeClient();
+        handler.Responder = (_, _) => Task.FromResult(ChunkedResponse.Create(HttpStatusCode.OK, string.Empty));
+
+#pragma warning disable IL2026, IL3050
+        var result = await client.Request("api/orders/1").TryGetAsync<Order>();
+#pragma warning restore IL2026, IL3050
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Chunked_response_without_content_length_still_deserializes()
+    {
+        var (client, handler) = MakeClient();
+        handler.Responder = (_, _) => Task.FromResult(
+            ChunkedResponse.Create(HttpStatusCode.OK, """{"id":42,"name":"Widget"}"""));
+
+#pragma warning disable IL2026, IL3050
+        var order = await client.GetAsync<Order>("api/orders/{id}", ("id", 42));
+#pragma warning restore IL2026, IL3050
+
+        order.Should().NotBeNull();
+        order!.Id.Should().Be(42);
+        order.Name.Should().Be("Widget", "the peeked first byte must still reach the deserializer");
+    }
+
+    [Fact]
     public async Task Default_headers_are_sent()
     {
         var handler = new TestHttpMessageHandler { ResponseStatus = HttpStatusCode.NoContent };

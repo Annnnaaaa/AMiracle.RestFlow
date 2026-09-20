@@ -12,11 +12,11 @@ namespace Example.Petstore;
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.Unspecified,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(Animal))]
-[JsonSerializable(typeof(Cat))]
-[JsonSerializable(typeof(CreatePet))]
-[JsonSerializable(typeof(Dog))]
-[JsonSerializable(typeof(IReadOnlyList<Pet>))]
-[JsonSerializable(typeof(Owner))]
-[JsonSerializable(typeof(Pet))]
+[JsonSerializable(typeof(Animal), TypeInfoPropertyName = "Animal")]
+[JsonSerializable(typeof(Cat), TypeInfoPropertyName = "Cat")]
+[JsonSerializable(typeof(CreatePet), TypeInfoPropertyName = "CreatePet")]
+[JsonSerializable(typeof(Dog), TypeInfoPropertyName = "Dog")]
+[JsonSerializable(typeof(IReadOnlyList<Pet>), TypeInfoPropertyName = "IReadOnlyListPet")]
+[JsonSerializable(typeof(Owner), TypeInfoPropertyName = "Owner")]
+[JsonSerializable(typeof(Pet), TypeInfoPropertyName = "Pet")]
 public partial class PetstoreClientJsonContext : JsonSerializerContext;

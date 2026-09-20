@@ -6,11 +6,20 @@ namespace AMiracle.RestFlow.Gen.Core.Emit;
 /// <summary>Emits one interface file and one implementation-class file per <see cref="ServiceModel"/>.</summary>
 internal static class ServiceEmitter
 {
-    public static IEnumerable<EmittedFile> Emit(ServiceModel svc, ApiModel api)
+    public static IEnumerable<EmittedFile> Emit(ServiceModel svc, ApiModel api, JsonContextBinding? jsonContext)
     {
         yield return EmitInterface(svc, api);
-        yield return EmitClass(svc, api);
+        yield return EmitClass(svc, api, jsonContext);
     }
+
+    /// <summary>
+    /// <c>HEAD</c> and <c>OPTIONS</c> carry no deserializable body: the generated method hands the
+    /// caller the raw <c>HttpResponseMessage</c> (which is the point of both verbs) instead of
+    /// awaiting and dropping it.
+    /// </summary>
+    public static bool IsRawResponseVerb(string httpMethod)
+        => httpMethod.Equals("HEAD", StringComparison.OrdinalIgnoreCase)
+        || httpMethod.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase);
 
     private static EmittedFile EmitInterface(ServiceModel svc, ApiModel api)
     {
@@ -33,7 +42,7 @@ internal static class ServiceEmitter
         return new EmittedFile(svc.InterfaceName + ".cs", cw.ToString());
     }
 
-    private static EmittedFile EmitClass(ServiceModel svc, ApiModel api)
+    private static EmittedFile EmitClass(ServiceModel svc, ApiModel api, JsonContextBinding? jsonContext)
     {
         var cw = new CodeWriter();
         WriteHeader(cw, api.Namespace);
@@ -46,7 +55,7 @@ internal static class ServiceEmitter
             foreach (var op in svc.Operations)
             {
                 cw.WriteLine();
-                EmitOperationBody(cw, op);
+                EmitOperationBody(cw, op, jsonContext);
             }
         });
         return new EmittedFile(svc.ClassName + ".cs", cw.ToString());
@@ -59,6 +68,7 @@ internal static class ServiceEmitter
         cw.WriteLine();
         cw.WriteLine("using System;");
         cw.WriteLine("using System.Collections.Generic;");
+        cw.WriteLine("using System.Net.Http;");
         cw.WriteLine("using System.Threading;");
         cw.WriteLine("using System.Threading.Tasks;");
         cw.WriteLine("using AMiracle.RestFlow;");
@@ -71,7 +81,9 @@ internal static class ServiceEmitter
 
     private static string RenderSignature(OperationModel op)
     {
-        var ret = op.ResponseType is null ? "Task" : $"Task<{op.ResponseType.ToCSharp()}>";
+        var ret = IsRawResponseVerb(op.HttpMethod)
+            ? "Task<HttpResponseMessage>"
+            : op.ResponseType is null ? "Task" : $"Task<{op.ResponseType.ToCSharp()}>";
 
         var ps = new List<string>();
         foreach (var p in op.PathParameters) ps.Add($"{p.Type.ToCSharp()} {p.CSharpName}");
@@ -100,7 +112,7 @@ internal static class ServiceEmitter
         return $"{ret} {op.MethodName}({string.Join(", ", ps)})";
     }
 
-    private static void EmitOperationBody(CodeWriter cw, OperationModel op)
+    private static void EmitOperationBody(CodeWriter cw, OperationModel op, JsonContextBinding? jsonContext)
     {
         cw.WriteLine("/// <inheritdoc />");
         cw.Write("public async ");
@@ -123,36 +135,108 @@ internal static class ServiceEmitter
             if (op.HasFieldMask)
                 cw.WriteLine($"if (fields is not null) _req.WithFieldMask(fields, key: \"{op.FieldMaskKey}\");");
 
-            var verb = op.HttpMethod switch
-            {
-                "GET" => "GetAsync",
-                "POST" => "PostAsync",
-                "PUT" => "PutAsync",
-                "PATCH" => "PatchAsync",
-                "DELETE" => "DeleteAsync",
-                "HEAD" => "HeadAsync",
-                "OPTIONS" => "OptionsAsync",
-                _ => "SendAsync",
-            };
+            var call = BuildCall(op, jsonContext);
 
-            var hasBody = op.Body is not null;
-            var hasResponse = op.ResponseType is not null;
-
-            if (hasResponse)
-            {
-                var rt = op.ResponseType!.ToCSharp();
-                if (hasBody)
-                    cw.WriteLine($"return (await _req.{verb}<{rt}>(body, cancellationToken).ConfigureAwait(false))!;");
-                else
-                    cw.WriteLine($"return (await _req.{verb}<{rt}>(cancellationToken).ConfigureAwait(false))!;");
-            }
+            if (IsRawResponseVerb(op.HttpMethod))
+                cw.WriteLine($"return await {call}.ConfigureAwait(false);");
+            else if (op.ResponseType is null)
+                cw.WriteLine($"await {call}.ConfigureAwait(false);");
             else
-            {
-                if (hasBody)
-                    cw.WriteLine($"await _req.{verb}(body, cancellationToken).ConfigureAwait(false);");
-                else
-                    cw.WriteLine($"await _req.{verb}(cancellationToken).ConfigureAwait(false);");
-            }
+                cw.WriteLine($"return (await {call}.ConfigureAwait(false))!;");
         });
     }
+
+    /// <summary>
+    /// Pick the <c>ApiRequest</c> overload that matches this operation's shape.
+    /// Every combination of (verb × body × response) has to land on an overload that exists
+    /// and means what the operation means — in particular a body-less <c>POST</c> must not pass the
+    /// cancellation token where a body is expected.
+    /// </summary>
+    private static string BuildCall(OperationModel op, JsonContextBinding? ctx)
+    {
+        if (IsRawResponseVerb(op.HttpMethod))
+        {
+            var rawVerb = op.HttpMethod.Equals("HEAD", StringComparison.OrdinalIgnoreCase) ? "HeadAsync" : "OptionsAsync";
+            return $"_req.{rawVerb}(cancellationToken)";
+        }
+
+        var verb = KnownVerb(op.HttpMethod);
+        var methodExpr = MethodExpression(op.HttpMethod);
+        var hasBody = op.Body is not null;
+        var response = op.ResponseType;
+
+        // Dedicated body-carrying overloads only exist for POST/PUT/PATCH (and DELETE in
+        // reflection mode); everything else routes through the generic SendAsync.
+        var bodyVerb = verb is "Post" or "Put" or "Patch";
+
+        var bodyAccessor = ctx?.Accessor(op.Body?.Type);
+        var responseAccessor = ctx?.Accessor(response);
+        var aot = ctx is not null
+            && (!hasBody || bodyAccessor is not null)
+            && (response is null || responseAccessor is not null);
+
+        if (aot)
+        {
+            if (!hasBody)
+            {
+                if (verb is null)
+                    return response is null
+                        ? $"_req.SendAsync({methodExpr}, cancellationToken)"
+                        : $"_req.SendAsync({methodExpr}, {responseAccessor}, cancellationToken)";
+
+                return response is null
+                    ? $"_req.{verb}Async(cancellationToken)"
+                    : $"_req.{verb}Async({responseAccessor}, cancellationToken)";
+            }
+
+            if (bodyVerb)
+                return response is null
+                    ? $"_req.{verb}Async(body, {bodyAccessor}, cancellationToken)"
+                    : $"_req.{verb}Async(body, {bodyAccessor}, {responseAccessor}, cancellationToken)";
+
+            return response is null
+                ? $"_req.SendAsync({methodExpr}, body, {bodyAccessor}, cancellationToken)"
+                : $"_req.SendAsync({methodExpr}, body, {bodyAccessor}, {responseAccessor}, cancellationToken)";
+        }
+
+        var generic = response is null ? string.Empty : $"<{response.ToCSharp()}>";
+
+        if (!hasBody)
+        {
+            if (verb is null)
+                return response is null
+                    ? $"_req.SendAsync({methodExpr}, cancellationToken)"
+                    : $"_req.SendAsync{generic}({methodExpr}, null, cancellationToken)";
+
+            return $"_req.{verb}Async{generic}(cancellationToken)";
+        }
+
+        if (bodyVerb || verb is "Delete")
+            return $"_req.{verb}Async{generic}(body, cancellationToken)";
+
+        return $"_req.SendAsync{generic}({methodExpr}, body, cancellationToken)";
+    }
+
+    private static string? KnownVerb(string httpMethod) => httpMethod.ToUpperInvariant() switch
+    {
+        "GET" => "Get",
+        "POST" => "Post",
+        "PUT" => "Put",
+        "PATCH" => "Patch",
+        "DELETE" => "Delete",
+        _ => null,
+    };
+
+    private static string MethodExpression(string httpMethod) => httpMethod.ToUpperInvariant() switch
+    {
+        "GET" => "HttpMethod.Get",
+        "POST" => "HttpMethod.Post",
+        "PUT" => "HttpMethod.Put",
+        "PATCH" => "HttpMethod.Patch",
+        "DELETE" => "HttpMethod.Delete",
+        "HEAD" => "HttpMethod.Head",
+        "OPTIONS" => "HttpMethod.Options",
+        "TRACE" => "HttpMethod.Trace",
+        var other => $"new HttpMethod(\"{other}\")",
+    };
 }

@@ -1,8 +1,5 @@
-using System.Reflection;
 using AMiracle.RestFlow.Gen.Core;
 using FluentAssertions;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace AMiracle.RestFlow.Gen.Tests;
@@ -57,30 +54,9 @@ public class GeneratorSmokeTests
 
         var result = await new Generator().GenerateAsync(cfg);
 
-        var trees = result.Files.Select(f =>
-                CSharpSyntaxTree.ParseText(f.Source,
-                    new CSharpParseOptions(LanguageVersion.Latest),
-                    path: f.RelativePath))
-            .ToList();
-
-        var references = TrustedReferences();
-
-        var options = new CSharpCompilationOptions(
-            OutputKind.DynamicallyLinkedLibrary,
-            allowUnsafe: false,
-            nullableContextOptions: NullableContextOptions.Enable);
-
-        var compilation = CSharpCompilation.Create("GeneratedAssembly", trees, references, options);
-
-        var diagnostics = compilation.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
-
+        var diagnostics = TestCompiler.Compile(result.Files);
         if (diagnostics.Count > 0)
-        {
-            var dump = string.Join("\n", diagnostics.Select(d => d.ToString()));
-            Assert.Fail("Generated code failed to compile:\n" + dump);
-        }
+            Assert.Fail("Generated code failed to compile:\n" + TestCompiler.Dump(diagnostics));
     }
 
     [Fact]
@@ -150,8 +126,8 @@ public class GeneratorSmokeTests
 
         var ctx = result.Files.Single(f => f.RelativePath == "PetstoreClientJsonContext.cs");
         ctx.Source.Should().Contain("public partial class PetstoreClientJsonContext : JsonSerializerContext");
-        ctx.Source.Should().Contain("[JsonSerializable(typeof(Pet))]");
-        ctx.Source.Should().Contain("[JsonSerializable(typeof(Owner))]");
+        ctx.Source.Should().Contain("[JsonSerializable(typeof(Pet), TypeInfoPropertyName = \"Pet\")]");
+        ctx.Source.Should().Contain("[JsonSerializable(typeof(Owner), TypeInfoPropertyName = \"Owner\")]");
         // Collection wrapper for listPets response
         ctx.Source.Should().Contain("IReadOnlyList<Pet>");
         // Enums are not registered (they use JsonStringEnumConverter)
@@ -251,19 +227,4 @@ public class GeneratorSmokeTests
         result.Model.Services.Select(s => s.InterfaceName).Should().Contain("IThings");
     }
 
-    private static IReadOnlyList<MetadataReference> TrustedReferences()
-    {
-        var refs = new List<MetadataReference>();
-        var trusted = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
-        foreach (var path in trusted)
-        {
-            if (string.IsNullOrEmpty(path)) continue;
-            refs.Add(MetadataReference.CreateFromFile(path));
-        }
-        // Reference AMiracle.RestFlow explicitly via loaded assembly location.
-        var restFlow = typeof(AMiracle.RestFlow.RestClient).Assembly.Location;
-        if (!refs.Any(r => string.Equals((r as PortableExecutableReference)?.FilePath, restFlow, StringComparison.OrdinalIgnoreCase)))
-            refs.Add(MetadataReference.CreateFromFile(restFlow));
-        return refs;
-    }
 }

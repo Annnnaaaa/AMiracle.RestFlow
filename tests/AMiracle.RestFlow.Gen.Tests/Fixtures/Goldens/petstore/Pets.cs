@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AMiracle.RestFlow;
@@ -24,14 +25,14 @@ public sealed class Pets : IPets
         if (limit is not null) _req.WithQuery("limit", limit);
         if (status is not null) _req.WithQuery("status", status);
         if (fields is not null) _req.WithFieldMask(fields, key: "fields");
-        return (await _req.GetAsync<IReadOnlyList<Pet>?>(cancellationToken).ConfigureAwait(false))!;
+        return (await _req.GetAsync(PetstoreClientJsonContext.Default.IReadOnlyListPet, cancellationToken).ConfigureAwait(false))!;
     }
 
     /// <inheritdoc />
     public async Task<Pet?> CreatePetAsync(CreatePet body, CancellationToken cancellationToken = default)
     {
         var _req = _client.Request("pets");
-        return (await _req.PostAsync<Pet?>(body, cancellationToken).ConfigureAwait(false))!;
+        return (await _req.PostAsync(body, PetstoreClientJsonContext.Default.CreatePet, PetstoreClientJsonContext.Default.Pet, cancellationToken).ConfigureAwait(false))!;
     }
 
     /// <inheritdoc />
@@ -48,6 +49,6 @@ public sealed class Pets : IPets
         var _req = _client.Request("pets/{petId}");
         _req.WithPath("petId", petId);
         if (fields is not null) _req.WithFieldMask(fields, key: "fields");
-        return (await _req.GetAsync<Pet?>(cancellationToken).ConfigureAwait(false))!;
+        return (await _req.GetAsync(PetstoreClientJsonContext.Default.Pet, cancellationToken).ConfigureAwait(false))!;
     }
 }

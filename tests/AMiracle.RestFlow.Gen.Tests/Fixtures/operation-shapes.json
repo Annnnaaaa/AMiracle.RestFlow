@@ -1,0 +1,179 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Operation shapes",
+    "version": "1.0.0",
+    "description": "Every (verb x body x response) combination the emitter has to pick an overload for. The petstore fixture only covers POST-with-body and DELETE-without-body, so these shapes live here."
+  },
+  "paths": {
+    "/orders/{orderId}/cancel": {
+      "post": {
+        "tags": ["Orders"],
+        "operationId": "cancelOrder",
+        "summary": "Body-less POST with no response body.",
+        "parameters": [
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "204": { "description": "Cancelled." } }
+      }
+    },
+    "/orders/{orderId}/reopen": {
+      "post": {
+        "tags": ["Orders"],
+        "operationId": "reopenOrder",
+        "summary": "Body-less POST that returns a body.",
+        "parameters": [
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reopened order.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } }
+          }
+        }
+      }
+    },
+    "/orders/{orderId}/archive": {
+      "put": {
+        "tags": ["Orders"],
+        "operationId": "archiveOrder",
+        "summary": "Body-less PUT with no response body.",
+        "parameters": [
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "204": { "description": "Archived." } }
+      }
+    },
+    "/orders/{orderId}/touch": {
+      "patch": {
+        "tags": ["Orders"],
+        "operationId": "touchOrder",
+        "summary": "Body-less PATCH that returns a body.",
+        "parameters": [
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Touched order.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } }
+          }
+        }
+      }
+    },
+    "/orders/{orderId}/items": {
+      "delete": {
+        "tags": ["Orders"],
+        "operationId": "removeOrderItems",
+        "summary": "DELETE carrying a request body.",
+        "parameters": [
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemSelection" } } }
+        },
+        "responses": { "204": { "description": "Removed." } }
+      }
+    },
+    "/orders/{orderId}/lines": {
+      "delete": {
+        "tags": ["Orders"],
+        "operationId": "trimOrderLines",
+        "summary": "DELETE carrying a request body and returning one.",
+        "parameters": [
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemSelection" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Trimmed order.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } }
+          }
+        }
+      }
+    },
+    "/orders/{orderId}": {
+      "delete": {
+        "tags": ["Orders"],
+        "operationId": "deleteOrder",
+        "summary": "DELETE with no body that returns a receipt.",
+        "parameters": [
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion receipt.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } }
+          }
+        }
+      },
+      "head": {
+        "tags": ["Orders"],
+        "operationId": "orderExists",
+        "summary": "HEAD probe — headers only.",
+        "parameters": [
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Exists." } }
+      }
+    },
+    "/orders/search": {
+      "get": {
+        "tags": ["Orders"],
+        "operationId": "searchOrders",
+        "summary": "GET carrying a request body (rare, but specs do it).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemSelection" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Matching orders.",
+            "content": {
+              "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Order" } } }
+            }
+          }
+        }
+      }
+    },
+    "/orders/ping": {
+      "get": {
+        "tags": ["Orders"],
+        "operationId": "pingOrders",
+        "summary": "GET with no response body.",
+        "responses": { "204": { "description": "Alive." } }
+      }
+    },
+    "/orders": {
+      "options": {
+        "tags": ["Orders"],
+        "operationId": "orderOptions",
+        "summary": "OPTIONS probe — headers only.",
+        "responses": { "204": { "description": "Allowed methods in headers." } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Order": {
+        "type": "object",
+        "required": ["id", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "type": "string" },
+          "total": { "type": "number", "format": "double" }
+        }
+      },
+      "ItemSelection": {
+        "type": "object",
+        "required": ["ids"],
+        "properties": {
+          "ids": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

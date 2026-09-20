@@ -143,9 +143,43 @@ public sealed class ApiRequest
     public Task<T?> GetAsync<T>(CancellationToken cancellationToken = default)
         => _client.SendAsync<T>(BuildMessage(HttpMethod.Get), cancellationToken);
 
+    /// <summary>Send as <c>GET</c> with no expected response body.</summary>
+    public Task GetAsync(CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Get), cancellationToken);
+
     /// <summary>Send as <c>GET</c>, deserializing with the supplied <see cref="JsonTypeInfo{T}"/> (AOT-safe).</summary>
     public Task<T?> GetAsync<T>(JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken = default)
         => _client.SendAsync(BuildMessage(HttpMethod.Get), typeInfo, cancellationToken);
+
+    /// <summary>Send as <c>POST</c> with no request body and no expected response body.</summary>
+    public Task PostAsync(CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Post), cancellationToken);
+
+    /// <summary>Send as <c>PUT</c> with no request body and no expected response body.</summary>
+    public Task PutAsync(CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Put), cancellationToken);
+
+    /// <summary>Send as <c>PATCH</c> with no request body and no expected response body.</summary>
+    public Task PatchAsync(CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Patch), cancellationToken);
+
+    /// <summary>Send as <c>POST</c> with no request body and deserialize the response.</summary>
+    [RequiresUnreferencedCode(SendReqCode)]
+    [RequiresDynamicCode(SendReqCode)]
+    public Task<TResponse?> PostAsync<TResponse>(CancellationToken cancellationToken = default)
+        => _client.SendAsync<TResponse>(BuildMessage(HttpMethod.Post), cancellationToken);
+
+    /// <summary>Send as <c>PUT</c> with no request body and deserialize the response.</summary>
+    [RequiresUnreferencedCode(SendReqCode)]
+    [RequiresDynamicCode(SendReqCode)]
+    public Task<TResponse?> PutAsync<TResponse>(CancellationToken cancellationToken = default)
+        => _client.SendAsync<TResponse>(BuildMessage(HttpMethod.Put), cancellationToken);
+
+    /// <summary>Send as <c>PATCH</c> with no request body and deserialize the response.</summary>
+    [RequiresUnreferencedCode(SendReqCode)]
+    [RequiresDynamicCode(SendReqCode)]
+    public Task<TResponse?> PatchAsync<TResponse>(CancellationToken cancellationToken = default)
+        => _client.SendAsync<TResponse>(BuildMessage(HttpMethod.Patch), cancellationToken);
 
     /// <summary>Send as <c>POST</c> with a JSON-serialized body and deserialize the response.</summary>
     [RequiresUnreferencedCode(SendReqCode)]
@@ -201,11 +235,87 @@ public sealed class ApiRequest
     public Task<HttpResponseMessage> OptionsAsync(CancellationToken cancellationToken = default)
         => _client.SendRawAsync(BuildMessage(HttpMethod.Options), cancellationToken);
 
+    /// <summary>Send as <c>DELETE</c> with a JSON-serialized body.</summary>
+    [RequiresUnreferencedCode(SendReqCode)]
+    [RequiresDynamicCode(SendReqCode)]
+    public Task DeleteAsync(object? body, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Delete, body), cancellationToken);
+
+    /// <summary>Send as <c>DELETE</c> with a JSON-serialized body and deserialize the response.</summary>
+    [RequiresUnreferencedCode(SendReqCode)]
+    [RequiresDynamicCode(SendReqCode)]
+    public Task<TResponse?> DeleteAsync<TResponse>(object? body, CancellationToken cancellationToken = default)
+        => _client.SendAsync<TResponse>(BuildMessage(HttpMethod.Delete, body), cancellationToken);
+
     /// <summary>Send as <paramref name="method"/> and deserialize the response body.</summary>
     [RequiresUnreferencedCode(SendReqCode)]
     [RequiresDynamicCode(SendReqCode)]
     public Task<TResponse?> SendAsync<TResponse>(HttpMethod method, object? body = null, CancellationToken cancellationToken = default)
         => _client.SendAsync<TResponse>(BuildMessage(method, body), cancellationToken);
+
+    /// <summary>Send as <paramref name="method"/> with a JSON-serialized body and no expected response.</summary>
+    [RequiresUnreferencedCode(SendReqCode)]
+    [RequiresDynamicCode(SendReqCode)]
+    public Task SendAsync(HttpMethod method, object? body, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(method, body), cancellationToken);
+
+    /// <summary>Send as <paramref name="method"/> with no request or response body.</summary>
+    public Task SendAsync(HttpMethod method, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(method), cancellationToken);
+
+    // ---------- AOT-safe verbs (JsonTypeInfo) ----------
+
+    /// <summary>Send as <c>POST</c> with a typed body and typed response (AOT-safe).</summary>
+    public Task<TResponse?> PostAsync<TBody, TResponse>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Post, body, bodyTypeInfo), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>POST</c> with a typed body and no expected response body (AOT-safe).</summary>
+    public Task PostAsync<TBody>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Post, body, bodyTypeInfo), cancellationToken);
+
+    /// <summary>Send as <c>POST</c> with no request body, deserializing the response (AOT-safe).</summary>
+    public Task<TResponse?> PostAsync<TResponse>(JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Post), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>PUT</c> with a typed body and typed response (AOT-safe).</summary>
+    public Task<TResponse?> PutAsync<TBody, TResponse>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Put, body, bodyTypeInfo), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>PUT</c> with a typed body and no expected response body (AOT-safe).</summary>
+    public Task PutAsync<TBody>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Put, body, bodyTypeInfo), cancellationToken);
+
+    /// <summary>Send as <c>PUT</c> with no request body, deserializing the response (AOT-safe).</summary>
+    public Task<TResponse?> PutAsync<TResponse>(JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Put), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>PATCH</c> with a typed body and typed response (AOT-safe).</summary>
+    public Task<TResponse?> PatchAsync<TBody, TResponse>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Patch, body, bodyTypeInfo), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>PATCH</c> with a typed body and no expected response body (AOT-safe).</summary>
+    public Task PatchAsync<TBody>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Patch, body, bodyTypeInfo), cancellationToken);
+
+    /// <summary>Send as <c>PATCH</c> with no request body, deserializing the response (AOT-safe).</summary>
+    public Task<TResponse?> PatchAsync<TResponse>(JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Patch), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>DELETE</c>, deserializing the response (AOT-safe).</summary>
+    public Task<TResponse?> DeleteAsync<TResponse>(JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(HttpMethod.Delete), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <paramref name="method"/> with a typed body and typed response (AOT-safe).</summary>
+    public Task<TResponse?> SendAsync<TBody, TResponse>(HttpMethod method, TBody body, JsonTypeInfo<TBody> bodyTypeInfo, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(method, body, bodyTypeInfo), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <paramref name="method"/> with a typed body and no expected response body (AOT-safe).</summary>
+    public Task SendAsync<TBody>(HttpMethod method, TBody body, JsonTypeInfo<TBody> bodyTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(method, body, bodyTypeInfo), cancellationToken);
+
+    /// <summary>Send as <paramref name="method"/> with no request body, deserializing the response (AOT-safe).</summary>
+    public Task<TResponse?> SendAsync<TResponse>(HttpMethod method, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.SendAsync(BuildMessage(method), responseTypeInfo, cancellationToken);
 
     // ---------- Non-throwing variants ----------
 
@@ -221,24 +331,46 @@ public sealed class ApiRequest
     public Task<ApiResult<TResponse>> TryPostAsync<TResponse>(object? body, CancellationToken cancellationToken = default)
         => _client.TrySendAsync<TResponse>(BuildMessage(HttpMethod.Post, body), cancellationToken);
 
+    /// <summary>Send as <c>GET</c> returning an <see cref="ApiResult{T}"/>, deserialized via <paramref name="responseTypeInfo"/> (AOT-safe).</summary>
+    public Task<ApiResult<T>> TryGetAsync<T>(JsonTypeInfo<T> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.TrySendAsync(BuildMessage(HttpMethod.Get), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>POST</c> with a typed body returning an <see cref="ApiResult{T}"/> (AOT-safe).</summary>
+    public Task<ApiResult<TResponse>> TryPostAsync<TBody, TResponse>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.TrySendAsync(BuildMessage(HttpMethod.Post, body, bodyTypeInfo), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>PUT</c> with a typed body returning an <see cref="ApiResult{T}"/> (AOT-safe).</summary>
+    public Task<ApiResult<TResponse>> TryPutAsync<TBody, TResponse>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.TrySendAsync(BuildMessage(HttpMethod.Put, body, bodyTypeInfo), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>PATCH</c> with a typed body returning an <see cref="ApiResult{T}"/> (AOT-safe).</summary>
+    public Task<ApiResult<TResponse>> TryPatchAsync<TBody, TResponse>(TBody body, JsonTypeInfo<TBody> bodyTypeInfo, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
+        => _client.TrySendAsync(BuildMessage(HttpMethod.Patch, body, bodyTypeInfo), responseTypeInfo, cancellationToken);
+
+    /// <summary>Send as <c>DELETE</c> returning an <see cref="ApiResult"/>.</summary>
+    public Task<ApiResult> TryDeleteAsync(CancellationToken cancellationToken = default)
+        => _client.TrySendAsync(BuildMessage(HttpMethod.Delete), cancellationToken);
+
     // ---------- Building ----------
 
     internal HttpRequestMessage BuildMessage(HttpMethod method)
-        => BuildCore(method, null, serializeBody: false, mediaType: null);
+        => BuildCore(method, null);
 
     [RequiresUnreferencedCode(SendReqCode)]
     [RequiresDynamicCode(SendReqCode)]
     internal HttpRequestMessage BuildMessage(HttpMethod method, object? body)
-        => BuildCore(method, body, serializeBody: body is not null, mediaType: MediaTypeForMethod(method));
+        => BuildCore(method, body is null ? null : SerializeJsonUnsafe(body, _client.Options.JsonOptions, MediaTypeForMethod(method)));
+
+    internal HttpRequestMessage BuildMessage<TBody>(HttpMethod method, TBody body, JsonTypeInfo<TBody> bodyTypeInfo)
+    {
+        if (bodyTypeInfo is null) throw new ArgumentNullException(nameof(bodyTypeInfo));
+        return BuildCore(method, SerializeJson(body, bodyTypeInfo, MediaTypeForMethod(method)));
+    }
 
     internal static string MediaTypeForMethod(HttpMethod method)
         => method == HttpMethod.Patch ? "application/merge-patch+json" : "application/json";
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
-        Justification = "SerializeJsonUnsafe is only reached when serializeBody is true, which callers only set from the attributed BuildMessage(method, body) overload.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050:RequiresDynamicCode",
-        Justification = "Same as above; guarded by serializeBody flag gated on attributed callers.")]
-    private HttpRequestMessage BuildCore(HttpMethod method, object? body, bool serializeBody, string? mediaType)
+    private HttpRequestMessage BuildCore(HttpMethod method, HttpContent? jsonContent)
     {
         string uri = BuildRequestUri();
         var req = new HttpRequestMessage(method, uri);
@@ -252,14 +384,8 @@ public sealed class ApiRequest
             foreach (var kvp in _headers)
                 req.Headers.TryAddWithoutValidation(kvp.Key, kvp.Value);
 
-        if (_bodyContent is not null)
-        {
-            req.Content = _bodyContent;
-        }
-        else if (serializeBody && body is not null)
-        {
-            req.Content = SerializeJsonUnsafe(body, _client.Options.JsonOptions, mediaType ?? "application/json");
-        }
+        // An explicit WithContent body always wins over a serialized one.
+        req.Content = _bodyContent ?? jsonContent;
 
         return req;
     }
@@ -282,8 +408,13 @@ public sealed class ApiRequest
     [RequiresUnreferencedCode(SendReqCode)]
     [RequiresDynamicCode(SendReqCode)]
     private static HttpContent SerializeJsonUnsafe(object body, JsonSerializerOptions options, string mediaType)
+        => JsonContent(JsonSerializer.SerializeToUtf8Bytes(body, body.GetType(), options), mediaType);
+
+    private static HttpContent SerializeJson<TBody>(TBody body, JsonTypeInfo<TBody> typeInfo, string mediaType)
+        => JsonContent(JsonSerializer.SerializeToUtf8Bytes(body, typeInfo), mediaType);
+
+    private static HttpContent JsonContent(byte[] utf8, string mediaType)
     {
-        byte[] utf8 = JsonSerializer.SerializeToUtf8Bytes(body, body.GetType(), options);
         var content = new ByteArrayContent(utf8);
         content.Headers.ContentType = new MediaTypeHeaderValue(mediaType) { CharSet = "utf-8" };
         return content;

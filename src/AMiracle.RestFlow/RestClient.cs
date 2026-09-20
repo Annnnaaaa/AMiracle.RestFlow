@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using AMiracle.RestFlow.Internal;
 using AMiracle.RestFlow.Json;
 
 namespace AMiracle.RestFlow;
@@ -103,10 +104,9 @@ public class RestClient
         if (!response.IsSuccessStatusCode)
             await ThrowApiExceptionAsync(response, cancellationToken).ConfigureAwait(false);
 
-        if (response.StatusCode == System.Net.HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
-            return default;
+        await using var stream = await OpenResponseBodyAsync(response, cancellationToken).ConfigureAwait(false);
+        if (stream is null) return default;
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         return await JsonSerializer.DeserializeAsync(stream, typeInfo, cancellationToken).ConfigureAwait(false);
     }
 
@@ -140,6 +140,27 @@ public class RestClient
         return ApiResult<T>.Success(value, response.StatusCode, response.Headers);
     }
 
+    /// <summary>Non-throwing send that deserializes with the supplied <see cref="JsonTypeInfo{T}"/> (AOT-safe).</summary>
+    public async Task<ApiResult<T>> TrySendAsync<T>(HttpRequestMessage request, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken = default)
+    {
+        if (typeInfo is null) throw new ArgumentNullException(nameof(typeInfo));
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var (problem, raw) = await ReadProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult<T>.Failure(response.StatusCode, problem, response.Headers, raw);
+        }
+
+        T? value;
+        await using (var stream = await OpenResponseBodyAsync(response, cancellationToken).ConfigureAwait(false))
+        {
+            value = stream is null
+                ? default
+                : await JsonSerializer.DeserializeAsync(stream, typeInfo, cancellationToken).ConfigureAwait(false);
+        }
+        return ApiResult<T>.Success(value, response.StatusCode, response.Headers);
+    }
+
     /// <summary>Non-throwing void send.</summary>
     public async Task<ApiResult> TrySendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
     {
@@ -158,15 +179,26 @@ public class RestClient
     [RequiresDynamicCode(ReflectionJsonCode)]
     private async Task<T?> DeserializeBodyAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        if (response.StatusCode == System.Net.HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
-            return default;
-
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        // Peek at the first byte: some servers return an empty 200 body with no Content-Length.
-        if (stream.CanSeek && stream.Length == 0)
-            return default;
+        await using var stream = await OpenResponseBodyAsync(response, cancellationToken).ConfigureAwait(false);
+        if (stream is null) return default;
 
         return await JsonSerializer.DeserializeAsync<T>(stream, Options.JsonOptions, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Open the response body for deserialization, or return <c>null</c> when there is nothing to read.
+    /// A chunked <c>200</c> with an empty body carries no <c>Content-Length</c>, and with
+    /// <see cref="HttpCompletionOption.ResponseHeadersRead"/> the stream is not seekable — so the
+    /// emptiness check has to be a real read.
+    /// </summary>
+    private static async ValueTask<Stream?> OpenResponseBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode is System.Net.HttpStatusCode.NoContent or System.Net.HttpStatusCode.ResetContent
+            || response.Content.Headers.ContentLength == 0)
+            return null;
+
+        var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        return await PeekedStream.OpenIfNonEmptyAsync(stream, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ThrowApiExceptionAsync(HttpResponseMessage response, CancellationToken cancellationToken)

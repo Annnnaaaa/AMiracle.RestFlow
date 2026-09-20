@@ -15,6 +15,9 @@ public sealed class MsalTokenProvider : ITokenProvider
     private readonly IReadOnlyList<string> _scopes;
     private readonly string _scheme;
 
+    /// <summary>1 when the next acquisition must bypass MSAL's cache (set by <see cref="InvalidateAsync"/>).</summary>
+    private int _forceRefresh;
+
     /// <summary>Create a provider. Either <paramref name="options"/> must include credentials or a factory.</summary>
     public MsalTokenProvider(MsalClientCredentialsOptions options)
     {
@@ -43,8 +46,13 @@ public sealed class MsalTokenProvider : ITokenProvider
     /// <inheritdoc />
     public async ValueTask<string> GetTokenAsync(CancellationToken cancellationToken = default)
     {
+        // Consume the pending force-refresh (if any) so the retry after a 401 gets a new token
+        // and subsequent calls go back to using MSAL's cache.
+        bool forceRefresh = Interlocked.Exchange(ref _forceRefresh, 0) == 1;
+
         var result = await _app
             .AcquireTokenForClient(_scopes)
+            .WithForceRefresh(forceRefresh)
             .ExecuteAsync(cancellationToken)
             .ConfigureAwait(false);
         return result.AccessToken;
@@ -53,13 +61,12 @@ public sealed class MsalTokenProvider : ITokenProvider
     /// <inheritdoc />
     public ValueTask InvalidateAsync(CancellationToken cancellationToken = default)
     {
-        // MSAL's default in-memory cache keys tokens by (authority, scopes, clientId).
-        // A 401 means the server rejected the token but MSAL still thinks it's valid —
-        // we don't have a direct "evict this entry" API, so we remove known accounts to
-        // force a fresh acquisition next time. This is a no-op for the
-        // confidential-client / client-credentials flow (no accounts are stored there),
-        // which matches MSAL's expected behavior: it will re-issue an AAD request
-        // if the cached token expired, and serve the cached one otherwise.
+        // MSAL's in-memory cache keys tokens by (authority, scopes, clientId) and has no
+        // "evict this entry" API; for the client-credentials flow there is no account to
+        // remove either. A 401 means the server rejected a token MSAL still considers valid,
+        // so the only way to make the retry meaningful is to bypass the cache on the next
+        // acquisition — otherwise we would re-send the token that was just rejected.
+        Interlocked.Exchange(ref _forceRefresh, 1);
         return default;
     }
 

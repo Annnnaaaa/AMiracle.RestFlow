@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\src\AMiracle.RestFlow.Auth.ApiKey\AMiracle.RestFlow.Auth.ApiKey.csproj" />
     <ProjectReference Include="..\..\src\AMiracle.RestFlow.Auth.OAuth\AMiracle.RestFlow.Auth.OAuth.csproj" />
     <ProjectReference Include="..\..\src\AMiracle.RestFlow.Resilience\AMiracle.RestFlow.Resilience.csproj" />
+    <ProjectReference Include="..\..\src\AMiracle.RestFlow.Testing\AMiracle.RestFlow.Testing.csproj" />
   </ItemGroup>
 
 </Project>
