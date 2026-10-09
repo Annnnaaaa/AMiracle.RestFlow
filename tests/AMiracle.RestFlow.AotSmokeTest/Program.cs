@@ -6,6 +6,7 @@
 // `dotnet publish` time rather than later in a consumer's CI — and to prove the path actually works.
 
 using System.Net;
+using System.Text;
 using System.Text.Json.Serialization;
 using AMiracle.RestFlow;
 using AMiracle.RestFlow.Auth.ApiKey;
@@ -69,6 +70,14 @@ fake.When(r => r.RequestUri!.AbsolutePath == "/pets/empty")
     }));
 fake.When(r => r.RequestUri!.AbsolutePath == "/pets/missing")
     .RespondProblem("""{"title":"Not Found","status":404,"detail":"no such pet"}""", HttpStatusCode.NotFound);
+fake.When(r => r.RequestUri!.AbsolutePath == "/pets/live")
+    .RespondWith((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    {
+        Content = new StringContent(
+            "id: 1\ndata: {\"id\":1,\"name\":\"Fido\"}\n\nid: 2\ndata: {\"id\":2,\"name\":\"Rex\"}\n\n",
+            Encoding.UTF8,
+            "text/event-stream"),
+    }));
 
 var rest = new RestClient(new HttpClient(fake) { BaseAddress = new Uri("https://example.invalid/") });
 
@@ -90,7 +99,13 @@ var missing = await rest.Request("pets/missing").TryGetAsync(SmokeJsonContext.De
 if (missing.IsSuccess || missing.StatusCode != HttpStatusCode.NotFound || missing.Problem?.Detail != "no such pet")
     throw new InvalidOperationException("Problem-details failure was not surfaced.");
 
-Console.WriteLine($"AOT smoke OK. mask=\"{target[0].Value}\" problem=\"{problem.Title}\" pet=\"{fetched.Name}\"");
+var streamed = new List<Pet>();
+await foreach (var e in rest.Request("pets/live").StreamEventsAsync(SmokeJsonContext.Default.Pet))
+    streamed.Add(e.Data);
+if (streamed is not [{ Id: 1, Name: "Fido" }, { Id: 2, Name: "Rex" }])
+    throw new InvalidOperationException($"Event stream yielded {streamed.Count} pets.");
+
+Console.WriteLine($"AOT smoke OK. mask=\"{target[0].Value}\" problem=\"{problem.Title}\" pet=\"{fetched.Name}\" streamed={streamed.Count}");
 
 // Consumer-shape DTO used for field-mask expression building and the JSON round-trips.
 public sealed record Pet(long Id, string Name);

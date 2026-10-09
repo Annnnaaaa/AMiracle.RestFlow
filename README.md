@@ -147,6 +147,37 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 - **Source-generated request code** (like `Refit`). Library 2 produces client code from OpenAPI instead; `Refit`-style attributes on user interfaces would duplicate that path.
 - **Non-JSON body formats** (XML, protobuf). Expose hooks (`IRequestBodySerializer`) when demand justifies it.
 - **OAuth flows other than client-credentials** (authorization code, device code). Satellite packages will add these as real use cases arrive.
+- **Automatic SSE reconnection.** Events report `LastEventId` and `ReconnectionInterval`, but a dropped stream is not resumed for you — replaying a `POST` is not always safe, so the caller decides.
+- **Generated streaming operations.** Emitting `StreamEventsAsync` for `text/event-stream` responses needs OpenAPI 3.2's `itemSchema`, which arrives with the Microsoft.OpenApi 3.x upgrade.
+
+## Streaming (server-sent events)
+
+Read a `text/event-stream` response as an `IAsyncEnumerable`, one event at a time, as it arrives:
+
+```csharp
+// Typed and AOT-safe: each event's data deserialized through your JsonSerializerContext.
+await foreach (var e in client.Request("orders/live").StreamEventsAsync(AppJsonContext.Default.Order, ct))
+    Console.WriteLine($"{e.EventType}: {e.Data.Id}");
+
+// POST a body and stream the reply — the shape of most LLM completion APIs.
+await foreach (var e in client.Request("v1/completions").StreamEventsAsync(
+                   HttpMethod.Post, prompt, AppJsonContext.Default.Prompt, AppJsonContext.Default.Chunk, ct))
+    Render(e.Data);
+
+// Raw: for streams that mix payloads or end with a sentinel such as [DONE].
+await foreach (var e in client.Request("v1/completions").StreamEventsAsync(HttpMethod.Post, prompt, AppJsonContext.Default.Prompt, ct))
+{
+    if (e.Data == "[DONE]") break;
+    Render(JsonSerializer.Deserialize(e.Data, AppJsonContext.Default.Chunk));
+}
+```
+
+- It is an ordinary RestFlow request: base address, auth handlers and default headers all apply. `Accept: text/event-stream` is sent unless the request sets its own `Accept`; a client-wide default `Accept` is replaced, not inherited.
+- A non-success status throws `ApiException` (with the parsed `ProblemDetails`) before the first event. A success that isn't `text/event-stream` throws `InvalidOperationException` — parsed as SSE, a JSON body would quietly yield nothing.
+- `break` or cancellation releases the connection.
+- `HttpClient.Timeout` and the `AddRestFlowResilience` timeouts bound only the wait for response headers, not the life of the stream — verified against a real socket in the test suite. Retries likewise cover only getting connected.
+- Each event carries `LastEventId` and `ReconnectionInterval` (the stream's latest `id:` and `retry:`) for resuming after a drop; RestFlow does not reconnect on its own.
+- No dependency: the parser follows the WHATWG event-stream rules in-house rather than pulling in `System.Net.ServerSentEvents`, which is a separate package on net8.0.
 
 ## Field-selection format
 

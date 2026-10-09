@@ -8,6 +8,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- **Server-sent events.** `ApiRequest.StreamEventsAsync` reads a `text/event-stream` response as `IAsyncEnumerable<ServerSentEvent<T>>` — raw strings, or typed through a `JsonTypeInfo` (AOT-safe), for `GET` or a body-carrying method such as `POST`. Errors surface as `ApiException` before the first event, a non-event-stream success throws instead of yielding nothing, and abandoning the stream releases the connection. The parser is in-house, so the core package takes no new dependency. Verified against a real socket that `HttpClient.Timeout` and the resilience pipeline's timeouts do not cut long-lived streams.
+
 - **AOT-safe send surface.** `JsonTypeInfo` overloads for every verb — `PostAsync(body, bodyTypeInfo, responseTypeInfo)`, `PutAsync`, `PatchAsync`, `DeleteAsync`, the generic `SendAsync`, and non-throwing `TryGetAsync` / `TryPostAsync` / `TryPutAsync` / `TryPatchAsync`. Previously only `GetAsync<T>(JsonTypeInfo<T>)` existed, so anything past a GET fell back to reflection.
 - **Body-less write verbs.** `PostAsync(ct)` / `PutAsync(ct)` / `PatchAsync(ct)` and their response-returning counterparts, plus `GetAsync(ct)` for responses with no body, `DeleteAsync(body, ct)`, and `SendAsync(method, ct)`.
 - **Generator fixture `operation-shapes.json`** covering every (verb × body × response) combination, with goldens and compile tests, and `colliding-names.json` for name collisions and acronym runs.

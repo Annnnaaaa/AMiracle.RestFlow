@@ -329,6 +329,61 @@ public sealed class ApiRequest
     public Task<TResponse?> SendAsync<TResponse>(HttpMethod method, JsonTypeInfo<TResponse> responseTypeInfo, CancellationToken cancellationToken = default)
         => _client.SendAsync(BuildMessage(method), responseTypeInfo, cancellationToken);
 
+    // ---------- Server-sent events ----------
+
+    /// <summary>
+    /// Send as <c>GET</c> and read the response as a stream of <c>text/event-stream</c> events,
+    /// yielding each one as it arrives.
+    /// </summary>
+    /// <remarks>
+    /// The request goes out when enumeration starts. A non-success status throws
+    /// <see cref="ApiException"/> before the first event; a success that is not an event stream
+    /// throws <see cref="InvalidOperationException"/>. Stopping early (<c>break</c>, cancellation)
+    /// releases the connection.
+    /// </remarks>
+    public IAsyncEnumerable<ServerSentEvent<string>> StreamEventsAsync(CancellationToken cancellationToken = default)
+        => _client.StreamEventsAsync(ForEventStream(BuildMessage(HttpMethod.Get)), cancellationToken);
+
+    /// <summary>
+    /// Send as <c>GET</c> and read the response as a stream of events, deserializing each event's
+    /// data with <paramref name="dataTypeInfo"/> (AOT-safe).
+    /// </summary>
+    /// <remarks>
+    /// Every event must carry JSON of that shape; a stream that mixes payloads or ends with a
+    /// non-JSON sentinel such as <c>[DONE]</c> should use <see cref="StreamEventsAsync(CancellationToken)"/>
+    /// and deserialize per event.
+    /// </remarks>
+    public IAsyncEnumerable<ServerSentEvent<T>> StreamEventsAsync<T>(JsonTypeInfo<T> dataTypeInfo, CancellationToken cancellationToken = default)
+        => _client.StreamEventsAsync(ForEventStream(BuildMessage(HttpMethod.Get)), dataTypeInfo, cancellationToken);
+
+    /// <summary>
+    /// Send as <paramref name="method"/> with a typed body and read the response as a stream of
+    /// raw events — the shape of most "send a prompt, stream the reply" APIs.
+    /// </summary>
+    public IAsyncEnumerable<ServerSentEvent<string>> StreamEventsAsync<TBody>(HttpMethod method, TBody body, JsonTypeInfo<TBody> bodyTypeInfo, CancellationToken cancellationToken = default)
+        => _client.StreamEventsAsync(ForEventStream(BuildMessage(method, body, bodyTypeInfo)), cancellationToken);
+
+    /// <summary>
+    /// Send as <paramref name="method"/> with a typed body and read the response as a stream of
+    /// events, deserializing each event's data with <paramref name="dataTypeInfo"/> (AOT-safe).
+    /// </summary>
+    public IAsyncEnumerable<ServerSentEvent<T>> StreamEventsAsync<TBody, T>(HttpMethod method, TBody body, JsonTypeInfo<TBody> bodyTypeInfo, JsonTypeInfo<T> dataTypeInfo, CancellationToken cancellationToken = default)
+        => _client.StreamEventsAsync(ForEventStream(BuildMessage(method, body, bodyTypeInfo)), dataTypeInfo, cancellationToken);
+
+    /// <summary>
+    /// A client-wide default <c>Accept</c> (typically <c>application/json</c>) is meant for ordinary
+    /// calls; a stream asks for <c>text/event-stream</c> unless this request set <c>Accept</c> itself.
+    /// </summary>
+    private HttpRequestMessage ForEventStream(HttpRequestMessage message)
+    {
+        if (_headers is null || !_headers.ContainsKey("Accept"))
+        {
+            message.Headers.Accept.Clear();
+            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(RestClient.EventStreamMediaType));
+        }
+        return message;
+    }
+
     // ---------- Non-throwing variants ----------
 
     /// <summary>Send as <c>GET</c> returning an <see cref="ApiResult{T}"/>.</summary>

@@ -19,4 +19,9 @@
     <ProjectReference Include="..\..\src\AMiracle.RestFlow\AMiracle.RestFlow.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Real-socket SSE server shared by the long-lived stream probes. -->
+    <Compile Include="../Shared/SseTestServer.cs" Link="Shared/SseTestServer.cs" />
+  </ItemGroup>
+
 </Project>

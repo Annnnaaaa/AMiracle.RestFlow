@@ -142,6 +142,73 @@ public class RestClient
     public Task<HttpResponseMessage> SendRawAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
         => _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
+    // ---------- Server-sent events ----------
+
+    internal const string EventStreamMediaType = "text/event-stream";
+
+    /// <summary>
+    /// Send <paramref name="request"/> and read the response as a stream of raw events, yielding
+    /// each one as it arrives.
+    /// </summary>
+    /// <remarks>
+    /// Adds <c>Accept: text/event-stream</c> when the request carries no <c>Accept</c>. The request
+    /// goes out when enumeration starts; a non-success status throws <see cref="ApiException"/>
+    /// before the first event, and a success whose <c>Content-Type</c> is something other than
+    /// <c>text/event-stream</c> throws <see cref="InvalidOperationException"/> rather than being
+    /// parsed into nothing. Ending enumeration early releases the connection.
+    /// </remarks>
+    public async IAsyncEnumerable<ServerSentEvent<string>> StreamEventsAsync(
+        HttpRequestMessage request,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        if (request is null) throw new ArgumentNullException(nameof(request));
+        if (request.Headers.Accept.Count == 0)
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(EventStreamMediaType));
+
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            await ThrowApiExceptionAsync(response, cancellationToken).ConfigureAwait(false);
+        EnsureEventStream(response);
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await foreach (var e in SseParser.ParseAsync(stream, cancellationToken).ConfigureAwait(false))
+            yield return e;
+    }
+
+    /// <summary>
+    /// Send <paramref name="request"/> and read the response as a stream of events, deserializing
+    /// each event's data with <paramref name="dataTypeInfo"/> (AOT-safe).
+    /// </summary>
+    public async IAsyncEnumerable<ServerSentEvent<T>> StreamEventsAsync<T>(
+        HttpRequestMessage request,
+        JsonTypeInfo<T> dataTypeInfo,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        if (dataTypeInfo is null) throw new ArgumentNullException(nameof(dataTypeInfo));
+
+        await foreach (var e in StreamEventsAsync(request, cancellationToken).ConfigureAwait(false))
+        {
+            yield return new ServerSentEvent<T>(
+                e.EventType,
+                JsonSerializer.Deserialize(e.Data, dataTypeInfo)!,
+                e.LastEventId,
+                e.ReconnectionInterval);
+        }
+    }
+
+    private static void EnsureEventStream(HttpResponseMessage response)
+    {
+        // Lenient on a missing Content-Type; strict on a wrong one. Parsed as SSE, a JSON or HTML
+        // body has no field lines and would quietly produce an empty stream.
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (mediaType is null || string.Equals(mediaType, EventStreamMediaType, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        throw new InvalidOperationException(
+            $"Expected a {EventStreamMediaType} response from {response.RequestMessage?.RequestUri} " +
+            $"but the server returned {(int)response.StatusCode} with Content-Type '{mediaType}'.");
+    }
+
     // ---------- Non-throwing variants ----------
 
     /// <summary>Non-throwing send returning <see cref="ApiResult{T}"/>.</summary>
