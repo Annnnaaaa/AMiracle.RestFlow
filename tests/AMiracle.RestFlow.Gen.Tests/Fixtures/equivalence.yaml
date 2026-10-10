@@ -1,0 +1,76 @@
+# The same document as equivalence.json, written the way people actually write YAML specs:
+# block style, comments, and mostly unquoted scalars.
+openapi: 3.0.3
+info:
+  title: Equivalence
+  version: "1.0.0"
+paths:
+  /widgets/{widgetId}:
+    get:
+      tags: [Widgets]
+      operationId: getWidget
+      summary: Fetch one widget.
+      parameters:
+        - name: widgetId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: verbose
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: A widget.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Widget"
+    put:
+      tags: [Widgets]
+      operationId: replaceWidget
+      parameters:
+        - name: widgetId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Widget"
+      responses:
+        "204":
+          description: Replaced.
+components:
+  schemas:
+    WidgetColor:
+      type: string
+      enum: [red, green]
+    Widget:
+      type: object
+      description: A widget.
+      required: [id, color]
+      properties:
+        id:
+          type: integer
+          format: int64
+        color:
+          $ref: "#/components/schemas/WidgetColor"
+        label:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        attributes:
+          type: object
+          additionalProperties:
+            type: string

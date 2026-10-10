@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
 using AMiracle.RestFlow.Gen.Core.Internal;
 using AMiracle.RestFlow.Gen.Core.Model;
-using Microsoft.OpenApi.Models;
-using Microsoft.OpenApi.Readers;
+using Microsoft.OpenApi;
+using Microsoft.OpenApi.Reader;
 
 namespace AMiracle.RestFlow.Gen.Core;
 
 /// <summary>
-/// Parses an OpenAPI 3.0/3.1 document (from a local file or a URL) and normalizes it into
+/// Parses an OpenAPI 3.0/3.1/3.2 document, JSON or YAML (from a local file or a URL), and normalizes it into
 /// the generator's intermediate <see cref="ApiModel"/>. The parser is deterministic:
 /// schemas and operations are emitted in stable ordered positions for clean git diffs.
 /// </summary>
@@ -30,18 +30,21 @@ public sealed class OpenApiParser
             bytes = await File.ReadAllBytesAsync(specPath, ct).ConfigureAwait(false);
         }
 
-        // Hash the *original* bytes so identical input produces an identical spec hash
-        // regardless of whether the 3.1 → 3.0 shim rewrites the document.
+        // Hash the original bytes so identical input produces an identical spec hash.
         var specHash = Convert.ToHexString(SHA256.HashData(bytes));
 
-        var normalized = Internal.OpenApi31Shim.NormalizeIfNeeded(bytes);
-        using var stream = new MemoryStream(normalized);
-        var doc = new OpenApiStreamReader().Read(stream, out var diag);
-        if (diag.Errors.Count > 0)
+        // Microsoft.OpenApi 3.x reads 3.0, 3.1 and 3.2 natively; YAML needs its reader registered.
+        var settings = new OpenApiReaderSettings();
+        settings.AddYamlReader();
+
+        using var stream = new MemoryStream(bytes);
+        var read = await OpenApiDocument.LoadAsync(stream, DetectFormat(bytes), settings, ct).ConfigureAwait(false);
+        if (read.Diagnostic?.Errors is { Count: > 0 } errors)
         {
-            var msg = string.Join("; ", diag.Errors.Select(e => $"{e.Pointer}: {e.Message}"));
+            var msg = string.Join("; ", errors.Select(e => $"{e.Pointer}: {e.Message}"));
             throw new InvalidOperationException($"OpenAPI parse errors: {msg}");
         }
+        var doc = read.Document ?? throw new InvalidOperationException("The OpenAPI document could not be read.");
 
         var ctx = new ParseContext(config);
         // Pass 1: identify schemas that must be aliased to JsonElement.
@@ -75,6 +78,41 @@ public sealed class OpenApiParser
         public List<string> Warnings { get; } = new();
     }
 
+    /// <summary>JSON documents open with <c>{</c>; anything else is read as YAML.</summary>
+    private static string DetectFormat(byte[] bytes)
+    {
+        var text = bytes.AsSpan();
+        if (text.StartsWith("﻿"u8)) text = text[3..];
+        foreach (var b in text)
+        {
+            if (b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') continue;
+            return b == (byte)'{' ? "json" : "yaml";
+        }
+        return "json";
+    }
+
+    // ---------- Schema-model helpers ----------
+    //
+    // Microsoft.OpenApi 3.x models a schema's type as JSON Schema does: a set of flags. A 3.0
+    // `nullable: true` and a 3.1 `type: [T, "null"]` both arrive as T | Null, so nullability is
+    // one check for every spec version, and a type is "single" once Null is set aside.
+
+    /// <summary>The schema's type with <see cref="JsonSchemaType.Null"/> removed; <c>0</c> or <c>null</c> means any.</summary>
+    private static JsonSchemaType? CoreType(IOpenApiSchema schema)
+        => schema.Type is { } t ? t & ~JsonSchemaType.Null : null;
+
+    private static bool IsNullable(IOpenApiSchema schema)
+        => schema.Type is { } t && t.HasFlag(JsonSchemaType.Null);
+
+    /// <summary>More than one non-null type, e.g. 3.1 <c>type: ["string", "integer"]</c>.</summary>
+    private static bool IsMultiType(IOpenApiSchema schema)
+        => CoreType(schema) is { } t && t != 0 && (t & (t - 1)) != 0;
+
+    private static bool IsType(IOpenApiSchema schema, JsonSchemaType type) => CoreType(schema) == type;
+
+    /// <summary>The component name a <c>$ref</c> points at, or <c>null</c> for an inline schema.</summary>
+    private static string? ReferenceId(IOpenApiSchema schema) => (schema as OpenApiSchemaReference)?.Reference.Id;
+
     private static void PreparseAliases(OpenApiDocument doc, ParseContext ctx)
     {
         if (doc.Components?.Schemas is null) return;
@@ -89,10 +127,12 @@ public sealed class OpenApiParser
         }
     }
 
-    private static bool IsNonDiscriminatedUnion(OpenApiSchema schema)
+    private static bool IsNonDiscriminatedUnion(IOpenApiSchema schema)
     {
         if (schema.AnyOf is { Count: > 0 }) return true;
         if (schema.OneOf is { Count: > 0 } && string.IsNullOrEmpty(schema.Discriminator?.PropertyName)) return true;
+        // A 3.1 multi-type schema is a union too; the 1.6-era shim lowered it to anyOf for this path.
+        if (IsMultiType(schema)) return true;
         return false;
     }
 
@@ -111,16 +151,18 @@ public sealed class OpenApiParser
             if (!string.Equals(name, Names.Pascal(specName), StringComparison.Ordinal))
                 ctx.Warnings.Add($"Schema '{specName}' collides with a type the generated files import; emitted as '{name}'.");
 
-            if (schema.Enum is { Count: > 0 } && string.Equals(schema.Type, "string", StringComparison.Ordinal))
+            if (schema.Enum is { Count: > 0 } && IsType(schema, JsonSchemaType.String))
             {
                 result.Add(new SchemaModel
                 {
                     Name = name,
                     Kind = SchemaKind.Enum,
                     Description = schema.Description,
+                    // String members only; a JSON null member (nullable enum) has no C# name.
                     EnumValues = schema.Enum
-                        .OfType<Microsoft.OpenApi.Any.OpenApiString>()
-                        .Select(v => v.Value)
+                        .OfType<System.Text.Json.Nodes.JsonValue>()
+                        .Select(v => v.TryGetValue<string>(out var s) ? s : null)
+                        .OfType<string>()
                         .ToArray(),
                 });
                 continue;
@@ -131,10 +173,10 @@ public sealed class OpenApiParser
                 var derived = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var branch in schema.OneOf)
                 {
-                    if (branch.Reference is { Id: { } id })
+                    if (ReferenceId(branch) is { } id)
                     {
                         var mappedKey = schema.Discriminator.Mapping
-                            ?.FirstOrDefault(kv => kv.Value.EndsWith("/" + id, StringComparison.Ordinal)).Key
+                            ?.FirstOrDefault(kv => string.Equals(kv.Value.Reference.Id, id, StringComparison.Ordinal)).Key
                             ?? id;
                         derived[mappedKey] = Names.TypeName(id);
                     }
@@ -152,7 +194,7 @@ public sealed class OpenApiParser
 
             var properties = ExtractProperties(schema, ctx);
             var baseName = schema.AllOf?
-                .Select(a => a.Reference?.Id)
+                .Select(ReferenceId)
                 .FirstOrDefault(id => id is not null);
 
             result.Add(new SchemaModel
@@ -168,15 +210,15 @@ public sealed class OpenApiParser
         return result;
     }
 
-    private static IReadOnlyList<PropertyModel> ExtractProperties(OpenApiSchema schema, ParseContext ctx)
+    private static IReadOnlyList<PropertyModel> ExtractProperties(IOpenApiSchema schema, ParseContext ctx)
     {
         var props = new List<PropertyModel>();
         var config = ctx.Config;
 
         // Flatten properties from allOf composition and direct properties.
-        var sources = new List<OpenApiSchema> { schema };
+        var sources = new List<IOpenApiSchema> { schema };
         if (schema.AllOf is { Count: > 0 })
-            sources.AddRange(schema.AllOf.Where(a => a.Reference is null)); // inline allOf
+            sources.AddRange(schema.AllOf.Where(a => ReferenceId(a) is null)); // inline allOf
 
         var required = new HashSet<string>(schema.Required ?? new HashSet<string>(), StringComparer.Ordinal);
         foreach (var extra in sources.Skip(1))
@@ -208,19 +250,19 @@ public sealed class OpenApiParser
         return props;
     }
 
-    private static bool ResolveNullable(OpenApiSchema schema, bool isRequired, GeneratorConfig config) =>
+    private static bool ResolveNullable(IOpenApiSchema schema, bool isRequired, GeneratorConfig config) =>
         config.Nullable switch
         {
             "always" => true,
             "never" => false,
-            _ => schema.Nullable || !isRequired,
+            _ => IsNullable(schema) || !isRequired,
         };
 
-    internal static TypeRef ResolveType(OpenApiSchema schema, bool nullable, ParseContext ctx)
+    internal static TypeRef ResolveType(IOpenApiSchema schema, bool nullable, ParseContext ctx)
     {
         var config = ctx.Config;
 
-        if (schema.Reference is { Id: { } id })
+        if (ReferenceId(schema) is { } id)
         {
             if (config.TypeMappings.TryGetValue(id, out var mapped))
                 return TypeRef.Primitive(mapped, nullable);
@@ -235,20 +277,20 @@ public sealed class OpenApiParser
             return TypeRef.Primitive("System.Text.Json.JsonElement", nullable);
         }
 
-        if (string.Equals(schema.Type, "array", StringComparison.Ordinal) && schema.Items is not null)
+        if (IsType(schema, JsonSchemaType.Array) && schema.Items is not null)
         {
-            var itemNullable = schema.Items.Nullable; // items nullability is independent of container
+            var itemNullable = IsNullable(schema.Items); // items nullability is independent of container
             var item = ResolveType(schema.Items, itemNullable, ctx);
             return TypeRef.Array(item, nullable);
         }
 
-        if (string.Equals(schema.Type, "object", StringComparison.Ordinal) && schema.AdditionalProperties is not null)
+        if (IsType(schema, JsonSchemaType.Object) && schema.AdditionalProperties is not null)
         {
-            var valueType = ResolveType(schema.AdditionalProperties, schema.AdditionalProperties.Nullable, ctx);
+            var valueType = ResolveType(schema.AdditionalProperties, IsNullable(schema.AdditionalProperties), ctx);
             return TypeRef.Dictionary(valueType, nullable);
         }
 
-        return OpenApiTypeMap.Primitive(schema, nullable);
+        return OpenApiTypeMap.Primitive(CoreType(schema), schema.Format, nullable);
     }
 
     private static IReadOnlyList<ServiceModel> ExtractServices(OpenApiDocument doc, ParseContext ctx)
@@ -258,10 +300,14 @@ public sealed class OpenApiParser
 
         foreach (var (path, pathItem) in doc.Paths.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
-            foreach (var (method, op) in pathItem.Operations.OrderBy(kv => kv.Key.ToString(), StringComparer.Ordinal))
+            // Keyed by HttpMethod now (was the OperationType enum). Upper-case method names sort in
+            // the same order the enum names did, so operation order — and the goldens — hold.
+            foreach (var (method, op) in (pathItem.Operations ?? []).OrderBy(kv => kv.Key.Method.ToUpperInvariant(), StringComparer.Ordinal))
             {
+                // Tags are an ISet now; the reader fills it in document order, so "first tag" still
+                // means the first one the spec lists.
                 var tag = op.Tags?.FirstOrDefault()?.Name ?? "Default";
-                var opModel = BuildOperation(path, method.ToString().ToUpperInvariant(), op, ctx);
+                var opModel = BuildOperation(path, method.Method.ToUpperInvariant(), op, ctx);
 
                 if (!byTag.TryGetValue(tag, out var ops))
                 {
@@ -301,14 +347,18 @@ public sealed class OpenApiParser
         var queryParams = new List<ParameterModel>();
         var headerParams = new List<ParameterModel>();
 
-        foreach (var p in op.Parameters ?? Array.Empty<OpenApiParameter>())
+        foreach (var p in op.Parameters ?? [])
         {
+            // Only possible for an unresolved parameter $ref — a broken spec, not something to guess at.
+            var wireName = p.Name ?? throw new InvalidOperationException(
+                $"A parameter of {httpMethod} {path} has no name (unresolved $ref?).");
+
             var nullable = ResolveNullable(p.Schema ?? new OpenApiSchema(), p.Required, config);
             var type = p.Schema is null ? TypeRef.Primitive("string", nullable) : ResolveType(p.Schema, nullable, ctx);
             var model = new ParameterModel
             {
-                WireName = p.Name,
-                CSharpName = Names.Camel(p.Name),
+                WireName = wireName,
+                CSharpName = Names.Camel(wireName),
                 Type = type,
                 IsRequired = p.Required,
                 Description = p.Description,

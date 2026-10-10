@@ -41,6 +41,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- **Generator moved to Microsoft.OpenApi 3.10.2** (from 1.6.23; `Microsoft.OpenApi.Readers` replaced by `Microsoft.OpenApi.YamlReader`). Output for existing JSON specs is byte-identical — the golden suite passed unchanged. What it adds:
+  - **OpenAPI 3.2** documents are read.
+  - **OpenAPI 3.1 YAML** now works. The old 3.1 → 3.0 lowering shim only rewrote JSON, so 1.6 rejected 3.1 YAML outright. 3.0 YAML keeps working as before, now pinned by a test.
+  - The shim itself is deleted: 3.1 is read natively, and nullability comes from one place (the `Null` type flag) for every spec version.
+  - A discriminator `mapping` value is matched by reference id rather than by suffix, so a bare `dog: Dog` mapping now resolves to its key instead of silently falling back to the schema name.
+  - A parameter with no name (an unresolved `$ref`) now fails generation with the operation named, instead of emitting a parameter called `_`.
 - Generated service files now include `using System.Net.Http;` (needed by `HttpMethod` and `HttpResponseMessage` at the new call sites). Regenerate your clients after upgrading.
 - Hand-written `PostAsync(cancellationToken)` / `PutAsync` / `PatchAsync` calls now resolve to the new body-less overloads. They previously bound the token to the `object? body` parameter and sent a serialized `CancellationToken` as the request body; pass `(object?)null` explicitly if you somehow relied on that.
 - Generated type names change where a schema name contains an acronym run or collides with an imported type. Regenerate and expect renames such as `Httpserver` → `HttpServer`.

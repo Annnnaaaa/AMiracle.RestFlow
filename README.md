@@ -15,11 +15,11 @@ var order = await client
     .GetAsync<Order>(cancellationToken);
 ```
 
-A companion library, **AMiracle.RestFlow.Gen**, generates typed SDK clients from OpenAPI 3.0/3.1 specifications that delegate to this library at runtime.
+A companion library, **AMiracle.RestFlow.Gen**, generates typed SDK clients from OpenAPI 3.0/3.1/3.2 specifications (JSON or YAML) that delegate to this library at runtime.
 
 ## Status
 
-**v0.2 — Milestones A, B, and C shipped. Core client + fluent builder; FieldMask (Include/Exclude/Union/Except) with AOT-friendly `FieldsOf<T>` source generator; Auth satellites (ApiKey, OAuth client-credentials, MSAL); resilience integration; testing harness; and an OpenAPI 3.0/3.1 code generator (parse → normalize → emit) with per-namespace `JsonSerializerContext`, discriminated `oneOf`, golden-file snapshot tests, and a Roslyn compile smoke test. Milestone D (polish, benchmarks, CI, NuGet publish) is next.**
+**v0.2 — Milestones A, B, and C shipped. Core client + fluent builder; FieldMask (Include/Exclude/Union/Except) with AOT-friendly `FieldsOf<T>` source generator; Auth satellites (ApiKey, OAuth client-credentials, MSAL); resilience integration; testing harness; and an OpenAPI 3.0/3.1/3.2 code generator (parse → normalize → emit) with per-namespace `JsonSerializerContext`, discriminated `oneOf`, golden-file snapshot tests, and a Roslyn compile smoke test. Milestone D (polish, benchmarks, CI, NuGet publish) is next.**
 
 See [Roadmap](#roadmap) below for everything that is planned and what is shipped.
 
@@ -43,7 +43,7 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 | `AMiracle.RestFlow.Auth.ApiKey` | Static/rotating/caching API-key provider (header or query) | Milestone B (shipped) |
 | `AMiracle.RestFlow.Resilience` | `Microsoft.Extensions.Http.Resilience` integration | Milestone B (shipped) |
 | `AMiracle.RestFlow.Testing` | Fake handler + request recorder | Milestone B (shipped) |
-| `AMiracle.RestFlow.Gen.Core` | Parse → normalize → emit pipeline (OpenAPI 3.0 + 3.1 supplement) | Milestone C (shipped) |
+| `AMiracle.RestFlow.Gen.Core` | Parse → normalize → emit pipeline (OpenAPI 3.0, 3.1, 3.2; JSON or YAML) | Milestone C (shipped) |
 | `AMiracle.RestFlow.Gen.Cli` | `restflow-gen` dotnet tool | Milestone C (shipped) |
 
 ## Roadmap
@@ -97,8 +97,8 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 ### Milestone C — OpenAPI code generator (`AMiracle.RestFlow.Gen`) — shipped
 
 - [x] `AMiracle.RestFlow.Gen.Core`
-    - [x] OpenAPI 3.0 parser (`Microsoft.OpenApi.Readers`)
-    - [x] OpenAPI 3.1 supplement — lowers `type: [T, "null"]` → `nullable: true`, strips `$schema`/`$id`, then defers to the 3.0 parser
+    - [x] OpenAPI 3.0 / 3.1 / 3.2 parser on `Microsoft.OpenApi` 3.x, JSON or YAML (`Microsoft.OpenApi.YamlReader`)
+    - [x] Nullability read uniformly from the `Null` type flag — a 3.0 `nullable: true` and a 3.1 `type: [T, "null"]` mean the same thing; multi-type schemas downgrade to `JsonElement` with a warning *(the 1.6-era 3.1 → 3.0 lowering shim is gone)*
     - [x] Internal normalized model decoupled from parser types (`ApiModel` / `SchemaModel` / `ServiceModel` / `OperationModel` / `TypeRef`)
     - [x] Emit pipeline with direct C# emitters + `CodeWriter` *(revised from Scriban — simpler IR-to-text pipeline, no template DSL to debug)*
     - [x] Deterministic output (schemas and tags ordered by ordinal)
@@ -148,7 +148,7 @@ See [Roadmap](#roadmap) below for everything that is planned and what is shipped
 - **Non-JSON body formats** (XML, protobuf). Expose hooks (`IRequestBodySerializer`) when demand justifies it.
 - **OAuth flows other than client-credentials** (authorization code, device code). Satellite packages will add these as real use cases arrive.
 - **Automatic SSE reconnection.** Events report `LastEventId` and `ReconnectionInterval`, but a dropped stream is not resumed for you — replaying a `POST` is not always safe, so the caller decides.
-- **Generated streaming operations.** Emitting `StreamEventsAsync` for `text/event-stream` responses needs OpenAPI 3.2's `itemSchema`, which arrives with the Microsoft.OpenApi 3.x upgrade.
+- **Generated streaming operations.** Emitting `StreamEventsAsync` for `text/event-stream` responses needs OpenAPI 3.2's `itemSchema`. The parser can now read it (Microsoft.OpenApi 3.x); the emitter side is the remaining work.
 
 ## Streaming (server-sent events)
 
