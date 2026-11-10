@@ -12,6 +12,9 @@
     <DevelopmentDependency>true</DevelopmentDependency>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <!-- The generator ships under analyzers/, not lib/, so a symbol package would be empty and pack fails with
+         NU5017, which also stops the release workflow. -->
+    <IncludeSymbols>false</IncludeSymbols>
     <PackageId>AMiracle.RestFlow.Gen.FieldMask</PackageId>
     <Description>Source generator that emits strongly-typed FieldsOf.{TypeName} helpers for AMiracle.RestFlow.FieldMask consumers marked with [GenerateFieldsOf].</Description>
   </PropertyGroup>
