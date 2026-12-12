@@ -13,7 +13,8 @@ internal static class Program
           restflow-gen --spec <path|url> --output <dir> --namespace <ns> [--client-name <name>]
 
         Options:
-          --config         Path to a restflow-gen.json configuration file.
+          --config         Path to a restflow-gen.json configuration file. Inline flags
+                           override the values it sets.
           --spec           OpenAPI document (local path or http(s) URL).
           --output         Output directory (default: ./Generated).
           --namespace      Root C# namespace for emitted code (default: Generated).
@@ -56,9 +57,13 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Build the run's configuration: the <c>--config</c> file first (if any), then every inline
+    /// flag on top of it, so <c>--config base.json --output ./Other</c> overrides just the output.
+    /// </summary>
     private static async Task<GeneratorConfig> LoadConfigAsync(string[] args)
     {
-        GeneratorConfig config = new();
+        var overrides = new List<Action<GeneratorConfig>>();
         string? configPath = null;
 
         for (int i = 0; i < args.Length; i++)
@@ -70,16 +75,17 @@ internal static class Program
             switch (a)
             {
                 case "--config": configPath = Next(); break;
-                case "--spec": config.Spec = Next(); break;
-                case "--output": config.Output = Next(); break;
-                case "--namespace": config.Namespace = Next(); break;
-                case "--client-name": config.ClientName = Next(); break;
-                case "--field-mask-key": config.FieldMaskKey = Next(); break;
+                case "--spec": { var v = Next(); overrides.Add(c => c.Spec = v); break; }
+                case "--output": { var v = Next(); overrides.Add(c => c.Output = v); break; }
+                case "--namespace": { var v = Next(); overrides.Add(c => c.Namespace = v); break; }
+                case "--client-name": { var v = Next(); overrides.Add(c => c.ClientName = v); break; }
+                case "--field-mask-key": { var v = Next(); overrides.Add(c => c.FieldMaskKey = v); break; }
                 default:
                     throw new ArgumentException($"Unknown option: {a}");
             }
         }
 
+        GeneratorConfig config = new();
         if (configPath is not null)
         {
             await using var fs = File.OpenRead(configPath);
@@ -87,6 +93,8 @@ internal static class Program
                      ?? throw new InvalidOperationException($"Empty or invalid config: {configPath}");
         }
 
+        foreach (var apply in overrides)
+            apply(config);
         return config;
     }
 }

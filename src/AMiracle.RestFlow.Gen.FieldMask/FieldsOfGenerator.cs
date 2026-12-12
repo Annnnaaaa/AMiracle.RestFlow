@@ -21,6 +21,7 @@ public sealed class FieldsOfGenerator : IIncrementalGenerator
     private const string AttributeFullName = "AMiracle.RestFlow.FieldMask.GenerateFieldsOfAttribute";
     private const string JsonPropertyNameFullName = "System.Text.Json.Serialization.JsonPropertyNameAttribute";
 
+    /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var candidates = context.SyntaxProvider

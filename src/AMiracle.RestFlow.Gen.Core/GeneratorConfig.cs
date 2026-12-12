@@ -20,17 +20,13 @@ public sealed class GeneratorConfig
     [JsonPropertyName("namespace")]
     public string Namespace { get; set; } = "Generated";
 
-    /// <summary>Name of the aggregate client type (if emitted).</summary>
+    /// <summary>Base name for generated aggregate types — today the <c>{ClientName}JsonContext</c>.</summary>
     [JsonPropertyName("clientName")]
     public string ClientName { get; set; } = "Client";
 
     /// <summary>Emit a source-generated <c>JsonSerializerContext</c> per namespace.</summary>
     [JsonPropertyName("jsonContext")]
     public bool JsonContext { get; set; } = true;
-
-    /// <summary>Which field-mask formatter to wire up at the client level: <c>repeatedKey</c>, <c>commaSeparated</c>, or <c>bracketArray</c>.</summary>
-    [JsonPropertyName("fieldMaskFormat")]
-    public string FieldMaskFormat { get; set; } = "repeatedKey";
 
     /// <summary>Query-string key used by generated <c>FieldMask</c> parameters.</summary>
     [JsonPropertyName("fieldMaskKey")]

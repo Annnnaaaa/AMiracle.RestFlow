@@ -37,8 +37,12 @@ public sealed class TypeRef
         return IsNullable ? core + "?" : core;
     }
 
+    /// <summary>A built-in C# type such as <c>string</c> or <c>long</c>.</summary>
     public static TypeRef Primitive(string name, bool nullable = false) => new() { Name = name, IsNullable = nullable };
+    /// <summary>A reference to an emitted schema type.</summary>
     public static TypeRef Schema(string name, bool nullable = false) => new() { Name = name, IsNullable = nullable, IsSchemaRef = true };
+    /// <summary>A list of <paramref name="item"/>, emitted as <c>IReadOnlyList&lt;T&gt;</c>.</summary>
     public static TypeRef Array(TypeRef item, bool nullable = false) => new() { Name = "Array", IsArray = true, ItemType = item, IsNullable = nullable };
+    /// <summary>A string-keyed map of <paramref name="item"/>, emitted as <c>IReadOnlyDictionary&lt;string, T&gt;</c>.</summary>
     public static TypeRef Dictionary(TypeRef item, bool nullable = false) => new() { Name = "Dictionary", IsDictionary = true, ItemType = item, IsNullable = nullable };
 }
