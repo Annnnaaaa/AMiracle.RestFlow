@@ -118,17 +118,49 @@ public class JsonPatchTests
             + """{"op":"add","path":"/tags/-","value":"hot"}]""");
     }
 
-    [Fact]
-    public void Null_value_is_omitted_even_when_explicitly_passed()
+    [Theory]
+    [InlineData("replace")]
+    [InlineData("add")]
+    [InlineData("test")]
+    public void Null_value_is_written_for_operations_that_require_one(string op)
     {
-        // RFC 6902 allows a JSON null value for add/replace/test. Our default
-        // converter omits it (WhenWritingNull). Documented trade-off: if a user
-        // needs a literal null, they can pass JsonElement or a custom token.
-        var op = new JsonPatchOperation("replace", "/x", value: null);
+        // RFC 6902 §4: add/replace/test MUST carry "value"; null is how you clear a field.
+        var json = JsonSerializer.Serialize(new JsonPatchOperation(op, "/x", value: null));
 
-        var json = JsonSerializer.Serialize(op);
+        json.Should().Be($$"""{"op":"{{op}}","path":"/x","value":null}""");
+    }
 
-        json.Should().Be("""{"op":"replace","path":"/x"}""");
+    [Fact]
+    public void Null_value_survives_client_wide_WhenWritingNull()
+    {
+        // RestClientOptions defaults to DefaultIgnoreCondition.WhenWritingNull; it must not strip "value".
+        var options = new RestClientOptions().JsonOptions;
+
+        var json = JsonSerializer.Serialize(JsonPatch.Operations().Replace("/x", null), options);
+
+        json.Should().Be("""[{"op":"replace","path":"/x","value":null}]""");
+    }
+
+    [Fact]
+    public void Nested_values_serialize_with_client_options()
+    {
+        var options = new RestClientOptions().JsonOptions;
+
+        var json = JsonSerializer.Serialize(JsonPatch.Operations().Add("/owner", new { FirstName = "Ann" }), options);
+
+        json.Should().Be("""[{"op":"add","path":"/owner","value":{"firstName":"Ann"}}]""");
+    }
+
+    [Fact]
+    public void Deserializes_operations_with_value_as_json_element()
+    {
+        var ops = JsonSerializer.Deserialize<List<JsonPatchOperation>>(
+            """[{"op":"replace","path":"/name","value":"x"},{"op":"move","from":"/a","path":"/b"}]""")!;
+
+        ops[0].Op.Should().Be("replace");
+        ((JsonElement)ops[0].Value!).GetString().Should().Be("x");
+        ops[1].From.Should().Be("/a");
+        ops[1].Value.Should().BeNull();
     }
 
     [Fact]
@@ -153,4 +185,37 @@ public class JsonPatchTests
         ops[1].Path.Should().Be("/b");
     }
 #pragma warning restore IL2026, IL3050
+
+    [Fact]
+    public async Task PatchAsync_sends_json_patch_content_type()
+    {
+        var handler = new TestHttpMessageHandler { ResponseStatus = System.Net.HttpStatusCode.NoContent };
+        var client = new RestClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.example.com/") });
+
+#pragma warning disable IL2026, IL3050
+        await client.Request("orders/1").PatchAsync(JsonPatch.Operations().Replace("/name", "new"));
+#pragma warning restore IL2026, IL3050
+
+        handler.LastRequest!.Content!.Headers.ContentType!.MediaType.Should().Be("application/json-patch+json");
+        (await handler.LastRequest.Content.ReadAsStringAsync())
+            .Should().Be("""[{"op":"replace","path":"/name","value":"new"}]""");
+    }
+
+    [Fact]
+    public async Task PatchAsync_with_type_info_sends_json_patch_content_type()
+    {
+        var handler = new TestHttpMessageHandler { ResponseStatus = System.Net.HttpStatusCode.NoContent };
+        var client = new RestClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.example.com/") });
+
+        await client.Request("orders/1").PatchAsync(JsonPatch.Operations().Replace("/name", "new"), PatchCtx.Default.JsonPatch);
+
+        handler.LastRequest!.Content!.Headers.ContentType!.MediaType.Should().Be("application/json-patch+json");
+        (await handler.LastRequest.Content.ReadAsStringAsync())
+            .Should().Be("""[{"op":"replace","path":"/name","value":"new"}]""");
+    }
 }
+
+/// <summary>An AOT consumer's context: the patch document plus every value type it carries.</summary>
+[System.Text.Json.Serialization.JsonSerializable(typeof(JsonPatch))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(string))]
+internal partial class PatchCtx : System.Text.Json.Serialization.JsonSerializerContext;

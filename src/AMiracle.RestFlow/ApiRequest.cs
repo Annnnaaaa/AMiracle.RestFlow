@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using AMiracle.RestFlow.FieldMask;
 using AMiracle.RestFlow.Internal;
+using AMiracle.RestFlow.Patches;
 
 namespace AMiracle.RestFlow;
 
@@ -426,16 +427,23 @@ public sealed class ApiRequest
     [RequiresUnreferencedCode(SendReqCode)]
     [RequiresDynamicCode(SendReqCode)]
     internal HttpRequestMessage BuildMessage(HttpMethod method, object? body)
-        => BuildCore(method, body is null ? null : SerializeJsonUnsafe(body, _client.Options.JsonOptions, MediaTypeForMethod(method)));
+        => BuildCore(method, body is null ? null : SerializeJsonUnsafe(body, _client.Options.JsonOptions, MediaTypeFor(method, body)));
 
     internal HttpRequestMessage BuildMessage<TBody>(HttpMethod method, TBody body, JsonTypeInfo<TBody> bodyTypeInfo)
     {
         if (bodyTypeInfo is null) throw new ArgumentNullException(nameof(bodyTypeInfo));
-        return BuildCore(method, SerializeJson(body, bodyTypeInfo, MediaTypeForMethod(method)));
+        return BuildCore(method, SerializeJson(body, bodyTypeInfo, MediaTypeFor(method, body)));
     }
 
-    internal static string MediaTypeForMethod(HttpMethod method)
-        => method == HttpMethod.Patch ? "application/merge-patch+json" : "application/json";
+    /// <summary>
+    /// Content type for a serialized body: <c>application/json-patch+json</c> (RFC 6902) for a
+    /// <see cref="JsonPatch"/>, <c>application/merge-patch+json</c> (RFC 7396) for any other
+    /// <c>PATCH</c> body, and <c>application/json</c> otherwise.
+    /// </summary>
+    internal static string MediaTypeFor(HttpMethod method, object? body)
+        => body is JsonPatch ? "application/json-patch+json"
+         : method == HttpMethod.Patch ? "application/merge-patch+json"
+         : "application/json";
 
     private HttpRequestMessage BuildCore(HttpMethod method, HttpContent? jsonContent)
     {

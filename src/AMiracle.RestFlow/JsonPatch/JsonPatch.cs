@@ -4,7 +4,8 @@ namespace AMiracle.RestFlow.Patches;
 
 /// <summary>
 /// RFC 6902 JSON Patch document — an ordered list of operations.
-/// Serialize via the built-in JSON options; send with <c>Content-Type: application/json-patch+json</c>.
+/// Pass it as the body of <c>PatchAsync</c> and RestFlow sends it with
+/// <c>Content-Type: application/json-patch+json</c>.
 /// </summary>
 /// <example>
 /// <code>
@@ -15,7 +16,6 @@ namespace AMiracle.RestFlow.Patches;
 ///
 /// await client.Request("api/orders/{id}")
 ///     .WithPath("id", 42)
-///     .WithHeader("Content-Type", "application/json-patch+json")
 ///     .PatchAsync(patch);
 /// </code>
 /// </example>
