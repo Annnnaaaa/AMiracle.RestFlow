@@ -141,6 +141,23 @@ public sealed class ApiRequest
         return this;
     }
 
+    /// <summary>
+    /// Set a header from a non-string value, formatted like path and query values: invariant
+    /// culture, <c>true</c>/<c>false</c>, ISO 8601 dates. A collection is joined with commas (the
+    /// OpenAPI <c>simple</c> style), skipping <c>null</c> items. A <c>null</c> value adds nothing.
+    /// </summary>
+    public ApiRequest WithHeader(string name, object? value)
+    {
+        if (name is null) throw new ArgumentNullException(nameof(name));
+        if (value is null) return this;
+        return WithHeader(name, value switch
+        {
+            string s => s,
+            System.Collections.IEnumerable items => string.Join(",", items.Cast<object?>().Where(i => i is not null).Select(i => PathTemplate.FormatValue(i!))),
+            _ => PathTemplate.FormatValue(value),
+        });
+    }
+
     /// <summary>Supply a preformatted <see cref="HttpContent"/> body, bypassing JSON serialization.</summary>
     public ApiRequest WithContent(HttpContent content)
     {
@@ -437,12 +454,12 @@ public sealed class ApiRequest
 
     /// <summary>
     /// Content type for a serialized body: <c>application/json-patch+json</c> (RFC 6902) for a
-    /// <see cref="JsonPatch"/>, <c>application/merge-patch+json</c> (RFC 7396) for any other
+    /// <see cref="JsonPatch"/>, <see cref="RestClientOptions.PatchMediaType"/> for any other
     /// <c>PATCH</c> body, and <c>application/json</c> otherwise.
     /// </summary>
-    internal static string MediaTypeFor(HttpMethod method, object? body)
+    private string MediaTypeFor(HttpMethod method, object? body)
         => body is JsonPatch ? "application/json-patch+json"
-         : method == HttpMethod.Patch ? "application/merge-patch+json"
+         : method == HttpMethod.Patch ? _client.Options.PatchMediaType
          : "application/json";
 
     private HttpRequestMessage BuildCore(HttpMethod method, HttpContent? jsonContent)

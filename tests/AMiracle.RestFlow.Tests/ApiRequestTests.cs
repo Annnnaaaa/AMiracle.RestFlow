@@ -69,4 +69,26 @@ public class ApiRequestTests
         original.BuildRequestUri().Should().Be("api/1?a=1");
         clone.BuildRequestUri().Should().Be("api/1?a=1&a=2");
     }
+
+    [Fact]
+    public async Task WithHeader_formats_non_string_values_like_query_values()
+    {
+        var handler = new TestHttpMessageHandler();
+        var client = new RestClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.example.com/") });
+
+        await client.Request("x")
+            .WithHeader("X-Count", 1234.5)
+            .WithHeader("X-Flag", true)
+            .WithHeader("X-Since", new DateOnly(2026, 12, 1))
+            .WithHeader("X-Ids", new[] { 1, 2, 3 })
+            .WithHeader("X-Skip", (object?)null)
+            .GetAsync();
+
+        var h = handler.LastRequest!.Headers;
+        h.GetValues("X-Count").Should().Equal("1234.5");
+        h.GetValues("X-Flag").Should().Equal("true");
+        h.GetValues("X-Since").Should().Equal("2026-12-01");
+        string.Join(",", h.GetValues("X-Ids")).Should().Be("1,2,3");
+        h.Contains("X-Skip").Should().BeFalse();
+    }
 }

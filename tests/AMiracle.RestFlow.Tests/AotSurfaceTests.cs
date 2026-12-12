@@ -58,14 +58,14 @@ public class AotSurfaceTests
     }
 
     [Fact]
-    public async Task PatchAsync_with_type_info_uses_merge_patch_media_type()
+    public async Task PatchAsync_with_type_info_uses_PatchMediaType_default()
     {
         var (client, handler) = MakeClient();
         handler.ResponseStatus = HttpStatusCode.NoContent;
 
         await client.Request("orders/1").PatchAsync(new CreateOrder("Edit"), Ctx.Default.CreateOrder);
 
-        handler.LastRequest!.Content!.Headers.ContentType!.MediaType.Should().Be("application/merge-patch+json");
+        handler.LastRequest!.Content!.Headers.ContentType!.MediaType.Should().Be("application/json");
     }
 
     [Fact]

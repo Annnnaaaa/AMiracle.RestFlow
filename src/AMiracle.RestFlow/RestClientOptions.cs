@@ -54,6 +54,15 @@ public sealed class RestClientOptions
     public string DefaultFieldMaskKey { get; set; } = "fields";
 
     /// <summary>
+    /// Content type of a serialized <c>PATCH</c> body. Defaults to <c>application/json</c>, which
+    /// every mainstream server framework parses. Set it to <c>application/merge-patch+json</c> to
+    /// label bodies as RFC 7396 merge patches for servers that expect that type — Express,
+    /// Rails and Django REST Framework do not parse it by default.
+    /// A <see cref="Patches.JsonPatch"/> body is always sent as <c>application/json-patch+json</c>.
+    /// </summary>
+    public string PatchMediaType { get; set; } = "application/json";
+
+    /// <summary>
     /// Headers attached to every outgoing request. Values are set on the request itself,
     /// not on the shared <see cref="HttpClient"/>, so they compose safely with
     /// <see cref="IHttpClientFactory"/>.

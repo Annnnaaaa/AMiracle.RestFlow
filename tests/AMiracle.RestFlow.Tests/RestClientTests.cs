@@ -81,7 +81,7 @@ public class RestClientTests
     }
 
     [Fact]
-    public async Task PatchAsync_defaults_to_merge_patch_content_type()
+    public async Task PatchAsync_defaults_to_application_json_content_type()
     {
         var (client, handler) = MakeClient();
         handler.ResponseStatus = HttpStatusCode.NoContent;
@@ -90,7 +90,24 @@ public class RestClientTests
         await client.PatchAsync("api/orders/{id}", new CreateOrder("Patched"), ("id", 1));
 #pragma warning restore IL2026, IL3050
 
-        handler.LastRequest!.Content!.Headers.ContentType!.MediaType.Should().Be("application/merge-patch+json");
+        handler.LastRequest!.Content!.Headers.ContentType!.MediaType.Should().Be("application/json");
+    }
+
+    [Fact]
+    public async Task PatchAsync_uses_configured_PatchMediaType()
+    {
+        var handler = new TestHttpMessageHandler { ResponseStatus = HttpStatusCode.NoContent };
+        var client = new RestClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.example.com/") },
+            new RestClientOptions { PatchMediaType = "application/merge-patch+json" });
+
+#pragma warning disable IL2026, IL3050
+        await client.PatchAsync("api/orders/{id}", new CreateOrder("Patched"), ("id", 1));
+        await client.PostAsync("api/orders", new CreateOrder("Posted"));
+#pragma warning restore IL2026, IL3050
+
+        handler.Requests[0].Content!.Headers.ContentType!.MediaType.Should().Be("application/merge-patch+json");
+        handler.Requests[1].Content!.Headers.ContentType!.MediaType.Should().Be("application/json", "only PATCH bodies use PatchMediaType");
     }
 
     [Fact]
