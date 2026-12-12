@@ -11,7 +11,7 @@
   <PropertyGroup Label="Package metadata">
     <!-- Single source of truth for every shippable package. The release workflow overrides it
          with -p:Version from the git tag; this is what a local `dotnet pack` produces. -->
-    <VersionPrefix>0.2.0</VersionPrefix>
+    <VersionPrefix>0.3.0</VersionPrefix>
     <Authors>A Miracle</Authors>
     <Company>A Miracle</Company>
     <Copyright>Copyright (c) A Miracle</Copyright>

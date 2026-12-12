@@ -10,13 +10,13 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 Requirements:
 
-- **.NET 8 SDK** (8.0.x). The repo targets `net8.0` for all shipping libraries; source generators target `netstandard2.0`.
+- **.NET SDK 9.0.200 or later** — the solution is a `.slnx`, which older SDKs cannot read (`global.json` records the minimum). Shipping libraries target `net8.0`; the source generator targets `netstandard2.0`.
 - **Git**.
 - Optional but recommended: Visual Studio 2022 17.11+, JetBrains Rider 2024.2+, or VS Code with the C# Dev Kit.
 
 ```bash
 git clone https://github.com/Annnnaaaa/AMiracle.RestFlow.git
-cd restflow
+cd AMiracle.RestFlow
 dotnet restore AMiracle.RestFlow.slnx
 dotnet build   AMiracle.RestFlow.slnx -c Release
 dotnet test    AMiracle.RestFlow.slnx -c Release
@@ -29,11 +29,11 @@ src/
   AMiracle.RestFlow/               Core client library.
   AMiracle.RestFlow.Testing/       FakeHttpMessageHandler + recorders.
   AMiracle.RestFlow.Auth.*/        Pluggable auth handlers.
-  AMiracle.RestFlow.Resilience/    Polly-based pipeline.
+  AMiracle.RestFlow.Resilience/    Microsoft.Extensions.Http.Resilience integration.
   AMiracle.RestFlow.Gen.Core/      OpenAPI parser + C# emitter.
-  AMiracle.RestFlow.Gen.Cli/       `dotnet restflow-gen` CLI wrapper.
+  AMiracle.RestFlow.Gen.Cli/       `restflow-gen` dotnet tool.
   AMiracle.RestFlow.Gen.FieldMask/ Incremental source generator for FieldsOf.*.
-tests/                             xUnit test projects, one per src/ project.
+tests/                             xUnit test projects, plus the Native AOT smoke test.
 samples/                           Runnable console apps.
 benchmarks/                        BenchmarkDotNet harness.
 ```
@@ -56,7 +56,7 @@ benchmarks/                        BenchmarkDotNet harness.
 
 - `TreatWarningsAsErrors=true` is on for every shipping project. Fix warnings; don't suppress them casually.
 - `Nullable` is enabled everywhere. Avoid `!` outside tests.
-- Public API is documented with XML doc comments. Undocumented members (`CS1591`) are allowed but encouraged.
+- Every public member of a shipping project needs an XML doc comment — a missing one (`CS1591`) fails the build.
 - Follow existing patterns — small, composable methods over large ceremony.
 
 ## Commit messages
@@ -66,15 +66,15 @@ Present tense, imperative mood:
 ```
 Add OAuth token caching
 Fix path-template encoding for braces
-Tighten OpenAPI 3.1 shim on heterogeneous unions
+Emit header parameters in generated clients
 ```
 
 If the change is user-visible, update `CHANGELOG.md` under the `[Unreleased]` section.
 
 ## Pull requests
 
-- Target `main`.
-- Fill in the PR template. Explain *why* as much as *what*.
+- Target `master`.
+- Explain *why* as much as *what*. If it changes a plan, update `ROADMAP.md` too.
 - Link the issue you're closing: `Closes #123`.
 - Keep the diff reviewable. Large refactors should land separately from behavior changes.
 
@@ -88,7 +88,7 @@ Open a GitHub issue. For bugs, include:
 
 ## Security
 
-If you find a security issue, **please do not open a public issue**. Email the maintainers at the address listed in the repository metadata instead.
+If you find a security issue, **please do not open a public issue** — follow [SECURITY.md](SECURITY.md) to report it privately.
 
 ## License
 

@@ -6,6 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+First public release on nuget.org. Versions 0.1.0 and 0.2.0 below were internal milestones and were never published.
+
 ### Added
 
 - **Server-sent events.** `ApiRequest.StreamEventsAsync` reads a `text/event-stream` response as `IAsyncEnumerable<ServerSentEvent<T>>` — raw strings, or typed through a `JsonTypeInfo` (AOT-safe), for `GET` or a body-carrying method such as `POST`. Errors surface as `ApiException` before the first event, a non-event-stream success throws instead of yielding nothing, and abandoning the stream releases the connection. The parser is in-house, so the core package takes no new dependency. Verified against a real socket that `HttpClient.Timeout` and the resilience pipeline's timeouts do not cut long-lived streams.
@@ -19,6 +23,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- **`JsonPatch` documents are sent as `application/json-patch+json`.** `PatchAsync(patch)` labelled them `application/merge-patch+json` — the RFC 7396 type — so RFC 6902 servers such as ASP.NET Core rejected them, and the documented workaround (`WithHeader("Content-Type", …)`) silently did nothing, because `Content-Type` is a content header. The type is now chosen from the body, on both the reflection and `JsonTypeInfo` paths.
+- **`JsonPatch` can set a field to `null`.** `add`, `replace` and `test` now always write a `value` member, as RFC 6902 requires; a `null` value used to be dropped, producing an invalid operation. This holds even under the client's default `WhenWritingNull`.
+- **Field masks name the wire field.** `FieldMask<T>.For(x => x.Name)` now uses the property's `[JsonPropertyName]` when present, matching what the `FieldsOf` generator emits. Generated models always carry the attribute, so generated clients' `fields` parameters used to send C# names (`Name`) that case-sensitive APIs ignore.
+- **`restflow-gen` inline flags override `--config`.** Passing both used to discard every inline flag.
 - **Generated clients are now AOT-safe.** With `jsonContext: true` the emitted clients call `{Client}JsonContext.Default.{Type}` instead of the reflection overloads, so publishing with `PublishAot=true` no longer produces IL2026/IL3050 from every generated method. The context pins each entry's `TypeInfoPropertyName` so call sites and registrations cannot drift apart.
 - **Generated clients no longer emit wrong or non-compiling code** for body-less `POST`/`PUT`/`PATCH` (which used to serialize the `CancellationToken` as the request body), `DELETE`/`GET` with a body, and unknown verbs.
 - **`HEAD` and `OPTIONS` operations** now return `Task<HttpResponseMessage>` instead of awaiting and dropping an undisposed response.
@@ -41,6 +49,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- **Releases publish through NuGet Trusted Publishing** — the workflow exchanges a GitHub OIDC token for a one-hour key; there is no stored API key.
+- **The `fieldMaskFormat` generator setting is removed.** Nothing read it: the formatter is chosen at runtime through `RestClientOptions.FieldMaskFormatter`. Existing config files that still contain it keep working; the value is ignored as before.
+- **XML documentation is enforced** for every public member of the shipping packages; a missing doc comment now fails the build.
+- **The README is rewritten as a user guide** covering every option; the milestone history and plans moved to `ROADMAP.md`.
+- **Benchmarks run on the host runtime** instead of a pinned .NET 8 job, and compare against current RestSharp (114) and Refit (15).
 - **Generator moved to Microsoft.OpenApi 3.10.2** (from 1.6.23; `Microsoft.OpenApi.Readers` replaced by `Microsoft.OpenApi.YamlReader`). Output for existing JSON specs is byte-identical — the golden suite passed unchanged. What it adds:
   - **OpenAPI 3.2** documents are read.
   - **OpenAPI 3.1 YAML** now works. The old 3.1 → 3.0 lowering shim only rewrote JSON, so 1.6 rejected 3.1 YAML outright. 3.0 YAML keeps working as before, now pinned by a test.
@@ -85,6 +98,5 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - `AMiracle.RestFlow.Gen.Core` + `AMiracle.RestFlow.Gen.Cli` — OpenAPI 3.0 → C# client generator emitting typed DTOs, endpoints, and a `JsonSerializerContext`.
 - `AddRestFlow(...)` DI extension composing with `IHttpClientFactory`.
 
-[Unreleased]: https://github.com/Annnnaaaa/AMiracle.RestFlow/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/Annnnaaaa/AMiracle.RestFlow/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/Annnnaaaa/AMiracle.RestFlow/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Annnnaaaa/AMiracle.RestFlow/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Annnnaaaa/AMiracle.RestFlow/releases/tag/v0.3.0
