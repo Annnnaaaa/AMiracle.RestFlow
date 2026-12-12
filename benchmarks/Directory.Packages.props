@@ -1,0 +1,10 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- BenchmarkDotNet needs a newer Roslyn than the repo pins. The repo-wide pin stays low because
+       the FieldMask source generator must load in older compilers. Scoped to this folder so it also
+       reaches the projects BenchmarkDotNet generates under bin/. -->
+  <ItemGroup>
+    <PackageVersion Update="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+  </ItemGroup>
+</Project>

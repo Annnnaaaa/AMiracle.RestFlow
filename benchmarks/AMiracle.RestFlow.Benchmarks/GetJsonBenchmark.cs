@@ -1,7 +1,6 @@
 using System.Net.Http;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Jobs;
 using Flurl.Http;
 using Flurl.Http.Configuration;
 using Refit;
@@ -16,7 +15,6 @@ namespace AMiracle.RestFlow.Benchmarks;
 /// network. Run with: <c>dotnet run -c Release --project benchmarks/AMiracle.RestFlow.Benchmarks -- --filter *GetJsonBenchmark*</c>.
 /// </summary>
 [MemoryDiagnoser]
-[SimpleJob(RuntimeMoniker.Net80)]
 public class GetJsonBenchmark
 {
     private HttpClient _http = null!;

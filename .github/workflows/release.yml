@@ -1,12 +1,15 @@
 name: release
 
-# Tag-triggered publish. Push a tag like `v0.2.0` and this workflow:
+# Tag-triggered publish. Push a tag like `v0.3.0` (or `v0.3.0-preview.1`) and this workflow:
 #   1. verifies the repo builds and tests pass,
 #   2. packs every shippable project using the tag as the version,
-#   3. pushes .nupkg + .snupkg to NuGet.org.
+#   3. pushes .nupkg + .snupkg to NuGet.org through Trusted Publishing,
+#   4. creates a GitHub release (marked pre-release when the tag has a `-suffix`).
 #
-# Required repository secret:
-#   NUGET_API_KEY — a push API key scoped to the AMiracle.RestFlow* package prefix.
+# No long-lived API key: NuGet/login exchanges this job's GitHub OIDC token for a NuGet key
+# that lives one hour. It needs, on nuget.org, a Trusted Publishing policy for this repository
+# with workflow file `release.yml` and no environment, and in GitHub one repository secret:
+#   NUGET_USER — the nuget.org *profile name* (not the email) of the account that owns the policy.
 
 on:
   push:
@@ -23,7 +26,8 @@ jobs:
     name: pack + push
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write   # create the GitHub release
+      id-token: write   # let NuGet/login request a GitHub OIDC token
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,21 +81,24 @@ jobs:
           name: nupkgs
           path: artifacts/*.nupkg
 
+      # Requested right before the push: the key it returns expires after an hour.
+      - name: NuGet login (OIDC → temporary API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # Pushing a .nupkg also pushes the .snupkg symbols package sitting next to it.
       - name: Push to NuGet.org
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
-          if [ -z "$NUGET_API_KEY" ]; then
-            echo "::error::NUGET_API_KEY is not set; cannot push."
-            exit 1
-          fi
           dotnet nuget push "artifacts/*.nupkg" \
             --source https://api.nuget.org/v3/index.json \
-            --api-key "$NUGET_API_KEY" \
+            --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" \
             --skip-duplicate
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: artifacts/*.nupkg

@@ -15,7 +15,6 @@
     <PackageReference Include="RestSharp" />
     <PackageReference Include="Flurl.Http" />
     <PackageReference Include="Refit" />
-    <PackageReference Include="Refit.HttpClientFactory" />
   </ItemGroup>
 
   <ItemGroup>

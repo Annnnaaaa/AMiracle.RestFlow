@@ -17,6 +17,8 @@
     <IncludeSymbols>false</IncludeSymbols>
     <PackageId>AMiracle.RestFlow.Gen.FieldMask</PackageId>
     <Description>Source generator that emits strongly-typed FieldsOf.{TypeName} helpers for AMiracle.RestFlow.FieldMask consumers marked with [GenerateFieldsOf].</Description>
+    <PackageTags>source-generator;fieldmask;sparse-fieldsets;aot;rest;amiracle;restflow</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -26,6 +28,7 @@
   <ItemGroup>
     <!-- Ship the analyzer dll under the analyzers/dotnet/cs path that NuGet recognizes. -->
     <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>
