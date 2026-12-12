@@ -10,7 +10,7 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 Requirements:
 
-- **.NET SDK 9.0.200 or later** — the solution is a `.slnx`, which older SDKs cannot read (`global.json` records the minimum). Shipping libraries target `net8.0`; the source generator targets `netstandard2.0`.
+- **.NET 10 SDK** (`global.json` records the minimum). Shipping libraries target `net10.0`; the source generator targets `netstandard2.0`.
 - **Git**.
 - Optional but recommended: Visual Studio 2022 17.11+, JetBrains Rider 2024.2+, or VS Code with the C# Dev Kit.
 

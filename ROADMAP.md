@@ -6,8 +6,6 @@ What ships today is documented in the [README](README.md); what changed in each 
 
 ## Next
 
-- **Header parameters in generated clients.** The parser reads an operation's `in: header` parameters, but the emitter does not turn them into method parameters yet, so a spec that requires one (an `If-Match`, an API-version header) generates methods that cannot send it. Until then, set the header client-wide with `RestClientOptions.DefaultHeaders` or add it in a `DelegatingHandler`.
-- **Retarget to .NET 10 (LTS).** Every package targets `net8.0`, and .NET 8 left support on 10 November 2026 (as did .NET 9). The packages run on .NET 10 unchanged, but they pull in the 8.x `Microsoft.Extensions.*` packages, which no longer get fixes. Target `net10.0`, move the dependencies to 10.x, and point CI and `global.json` at the .NET 10 SDK.
 - **Reserve the `AMiracle.*` ID prefix on nuget.org** once the first release is out, so look-alike package names cannot be published by others.
 
 ## Deferred
@@ -19,6 +17,8 @@ Each of these is a deliberate "not yet", with the reason and what would bring it
 - **OAuth flows other than client credentials** (authorization code, device code). Satellite packages will add these as real use cases arrive.
 - **Non-JSON body formats** (XML, protobuf). `WithContent(HttpContent)` already sends any body; a pluggable serializer (`IRequestBodySerializer`) waits for demand.
 - **Naming-policy-aware field masks.** Expression masks use `[JsonPropertyName]` when present and the C# name otherwise; they do not apply a `JsonNamingPolicy` such as camelCase, because a mask is built before it meets a client's options. Use `[JsonPropertyName]`, `FieldMask<T>.FromPaths(...)` or `FieldsOf` constants until then.
+- **Wire values for hand-written enums.** Generated enums carry their API values (`[JsonStringEnumMemberName]` for JSON, `ToWireValue()` for paths, queries and headers). A hand-written enum passed to `WithQuery`, `WithPath` or `WithHeader` is written by its C# name; reading `[JsonStringEnumMemberName]` there needs reflection that is not trim-safe. Pass the wire string until a trim-safe way exists.
+- **Cookie parameters in generated clients.** `in: cookie` parameters are ignored; they are rare in APIs meant for server-to-server clients.
 - **CLI flags for every config option.** `restflow-gen` takes `--spec`, `--output`, `--namespace`, `--client-name` and `--field-mask-key` inline; `jsonContext`, `nullable`, `tagRenames` and `typeMappings` are config-file only.
 - **Real-world spec fixtures.** The generator's fixtures are synthetic and cover each feature in isolation. Large public specs would catch interactions between features. *Comes back when* a consumer's spec exposes a gap.
 - **Package icon.** NuGet shows a default icon until an image asset is added to the repository.
@@ -30,6 +30,9 @@ Each of these is a deliberate "not yet", with the reason and what would bring it
 
 ### Milestone D — Polish & launch
 
+- [x] Target .NET 10 (LTS) — .NET 8 and 9 left support on 10 November 2026
+- [x] Header parameters in generated clients; enums sent by their API values in JSON, paths, queries and headers
+- [x] `PATCH` bodies default to `application/json` — merge patch is opt-in, since Express, Rails and Django REST Framework do not parse it by default
 - [x] XML documentation on every public API, enforced: a missing doc comment fails the build of a shipping project
 - [x] `samples/` — two runnable console apps (Quickstart, Production) that need no network
 - [x] Benchmarks against RestSharp, Flurl.Http and Refit (`benchmarks/`), results in the README
@@ -63,7 +66,7 @@ Each of these is a deliberate "not yet", with the reason and what would bring it
 
 ### Milestone B — Satellite packages
 
-- [x] `PATCH` defaults to `application/merge-patch+json` (RFC 7396); `JsonPatch` documents (RFC 6902) are sent as `application/json-patch+json`
+- [x] `PATCH` bodies with a configurable content type (`PatchMediaType`; RFC 7396 merge patch on request); `JsonPatch` documents (RFC 6902) are sent as `application/json-patch+json`
 - [x] `JsonPatch` builder — `Add` / `Remove` / `Replace` / `Move` / `Copy` / `Test`
 - [x] `FieldMask<T>` — expression and raw-path forms, nested paths, `Exclude`, `UnionWith` / `ExceptWith` / `Union`; three query formatters (`RepeatedKey`, `CommaSeparated`, `BracketArray`); JSON converter for body-embedded masks; `FieldsOf` source generator for the reflection-free path
 - [x] Auth: OAuth2 client credentials (coalesced refresh, refresh skew, RFC 6749 §5.2 errors), MSAL / Entra ID, API keys (header or query; static, rotating, caching providers)

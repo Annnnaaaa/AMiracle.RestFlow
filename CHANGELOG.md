@@ -12,6 +12,10 @@ First public release on nuget.org. Versions 0.1.0 and 0.2.0 below were internal 
 
 ### Added
 
+- **Header parameters in generated clients.** An operation's `in: header` parameters become method parameters and are sent with `WithHeader`; `Accept`, `Content-Type` and `Authorization` header parameters are ignored, as the OpenAPI spec requires. Parameters that camel-case to the same C# name get a location suffix (`statusHeader`, `bodyQuery`) instead of producing code that does not compile.
+- **`ApiRequest.WithHeader(name, object?)`** formats numbers, booleans and dates like path and query values, joins collections with commas, and skips `null`.
+- **`RestClientOptions.PatchMediaType`** — the content type of a serialized `PATCH` body (see *Changed*).
+
 - **Server-sent events.** `ApiRequest.StreamEventsAsync` reads a `text/event-stream` response as `IAsyncEnumerable<ServerSentEvent<T>>` — raw strings, or typed through a `JsonTypeInfo` (AOT-safe), for `GET` or a body-carrying method such as `POST`. Errors surface as `ApiException` before the first event, a non-event-stream success throws instead of yielding nothing, and abandoning the stream releases the connection. The parser is in-house, so the core package takes no new dependency. Verified against a real socket that `HttpClient.Timeout` and the resilience pipeline's timeouts do not cut long-lived streams.
 
 - **AOT-safe send surface.** `JsonTypeInfo` overloads for every verb — `PostAsync(body, bodyTypeInfo, responseTypeInfo)`, `PutAsync`, `PatchAsync`, `DeleteAsync`, the generic `SendAsync`, and non-throwing `TryGetAsync` / `TryPostAsync` / `TryPutAsync` / `TryPatchAsync`. Previously only `GetAsync<T>(JsonTypeInfo<T>)` existed, so anything past a GET fell back to reflection.
@@ -23,6 +27,8 @@ First public release on nuget.org. Versions 0.1.0 and 0.2.0 below were internal 
 
 ### Fixed
 
+- **Generated enums use the API's values on the wire.** They were annotated with `[EnumMember]`, which System.Text.Json ignores, so `in-stock` was written as `InStock` and could not be read back at all. Enums now carry `[JsonStringEnumMemberName]` and the AOT-safe `JsonStringEnumConverter<T>`, and generated services send enum path, query and header values through a generated `ToWireValue()`.
+- **Generated methods with a required parameter after an optional one compile.** Required query and header parameters now come first.
 - **`JsonPatch` documents are sent as `application/json-patch+json`.** `PatchAsync(patch)` labelled them `application/merge-patch+json` — the RFC 7396 type — so RFC 6902 servers such as ASP.NET Core rejected them, and the documented workaround (`WithHeader("Content-Type", …)`) silently did nothing, because `Content-Type` is a content header. The type is now chosen from the body, on both the reflection and `JsonTypeInfo` paths.
 - **`JsonPatch` can set a field to `null`.** `add`, `replace` and `test` now always write a `value` member, as RFC 6902 requires; a `null` value used to be dropped, producing an invalid operation. This holds even under the client's default `WhenWritingNull`.
 - **Field masks name the wire field.** `FieldMask<T>.For(x => x.Name)` now uses the property's `[JsonPropertyName]` when present, matching what the `FieldsOf` generator emits. Generated models always carry the attribute, so generated clients' `fields` parameters used to send C# names (`Name`) that case-sensitive APIs ignore.
@@ -32,7 +38,7 @@ First public release on nuget.org. Versions 0.1.0 and 0.2.0 below were internal 
 - **`HEAD` and `OPTIONS` operations** now return `Task<HttpResponseMessage>` instead of awaiting and dropping an undisposed response.
 - **An empty `200` with no `Content-Length`** (a chunked empty body) returns `default` instead of throwing `JsonException`. The old guard read `Stream.Length` on a non-seekable network stream, so it never fired against a real server; the `JsonTypeInfo` path had no guard at all.
 - **`MsalTokenProvider.InvalidateAsync` is no longer a no-op**: it arms a one-shot force-refresh so the retry after a `401` acquires a new token rather than re-sending the rejected one.
-- **CI could not build the solution.** The workflows installed only the .NET 8 SDK, which cannot read a `.slnx`; they now install 9.0.x alongside it, and a `global.json` records the minimum. CI also triggers on `master`, not just `main`.
+- **CI could not build the solution.** The workflows installed only the .NET 8 SDK, which cannot read a `.slnx`; they now install the .NET 10 SDK, and a `global.json` records the minimum. CI also triggers on `master`, not just `main`.
 - **Token providers are singletons again.** `AddTokenProvider<T>` registered the provider as transient, so `IHttpClientFactory` threw away a caching provider's tokens every time it recycled the handler chain (about every two minutes). Providers are now singletons keyed by logical client, and the container disposes them.
 - **Wiring a second client no longer hijacks the first one's credentials.** `AddTokenProvider`, `AddApiKey`, `AddOAuthClientCredentials` and `AddMsalClientCredentials` registered their handler by type, so the last registration won for *every* client. Handlers are now built per client from a factory.
 - **`AddRestFlow`'s unkeyed `RestClient` resolves to the first registration**, as documented — `AddTransient` made it the last.
@@ -49,6 +55,8 @@ First public release on nuget.org. Versions 0.1.0 and 0.2.0 below were internal 
 
 ### Changed
 
+- **Targets .NET 10 (LTS).** .NET 8 and .NET 9 left support on 10 November 2026. Every package targets `net10.0` (the source generator stays on `netstandard2.0`), with `Microsoft.Extensions.*` 10.0.16, `Microsoft.Extensions.Http.Resilience` 10.11.1 and MSAL 4.93.0.
+- **`PATCH` bodies are sent as `application/json` by default** (was `application/merge-patch+json`). Express and NestJS leave a merge-patch body unparsed, Rails does not turn it into params, and Django REST Framework rejects it with `415`, while every mainstream client — axios, Python requests, Flurl, RestSharp — sends `application/json`. Set `PatchMediaType = "application/merge-patch+json"` to keep the old behavior. `JsonPatch` documents are unaffected.
 - **Releases publish through NuGet Trusted Publishing** — the workflow exchanges a GitHub OIDC token for a one-hour key; there is no stored API key.
 - **The `fieldMaskFormat` generator setting is removed.** Nothing read it: the formatter is chosen at runtime through `RestClientOptions.FieldMaskFormatter`. Existing config files that still contain it keep working; the value is ignored as before.
 - **XML documentation is enforced** for every public member of the shipping packages; a missing doc comment now fails the build.
