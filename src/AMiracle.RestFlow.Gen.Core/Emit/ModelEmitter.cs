@@ -37,7 +37,9 @@ internal static class ModelEmitter
 
     private static void EmitEnum(CodeWriter cw, SchemaModel s)
     {
-        cw.WriteLine("[JsonConverter(typeof(JsonStringEnumConverter))]");
+        // The generic converter is the AOT-safe form, and [JsonStringEnumMemberName] is what
+        // System.Text.Json reads — it ignores [EnumMember], which used to be emitted here.
+        cw.WriteLine($"[JsonConverter(typeof(JsonStringEnumConverter<{s.Name}>))]");
         cw.WriteLine($"public enum {s.Name}");
         cw.WriteBlock(() =>
         {
@@ -46,10 +48,28 @@ internal static class ModelEmitter
                 var raw = s.EnumValues[i];
                 var name = Names.Pascal(raw);
                 if (!string.Equals(name, raw, StringComparison.Ordinal))
-                    cw.WriteLine($"[System.Runtime.Serialization.EnumMember(Value = \"{raw}\")]");
+                    cw.WriteLine($"[JsonStringEnumMemberName({Names.Literal(raw)})]");
                 cw.Write(name);
                 cw.WriteLine(i == s.EnumValues.Count - 1 ? "," : ",");
             }
+        });
+
+        // Query strings, paths and headers are not JSON, so the converter does not apply there:
+        // generated services call ToWireValue() to send "in-stock" rather than "InStock".
+        cw.WriteLine();
+        cw.WriteLine($"/// <summary>Wire values of <see cref=\"{s.Name}\"/>, for query strings, paths and headers.</summary>");
+        cw.WriteLine($"public static class {s.Name}Extensions");
+        cw.WriteBlock(() =>
+        {
+            cw.WriteLine("/// <summary>The value the API uses for <paramref name=\"value\"/>.</summary>");
+            cw.WriteLine($"public static string ToWireValue(this {s.Name} value) => value switch");
+            cw.WriteLine("{");
+            cw.Indent();
+            foreach (var raw in s.EnumValues)
+                cw.WriteLine($"{s.Name}.{Names.Pascal(raw)} => {Names.Literal(raw)},");
+            cw.WriteLine("_ => throw new ArgumentOutOfRangeException(nameof(value), value, null),");
+            cw.Outdent();
+            cw.WriteLine("};");
         });
     }
 

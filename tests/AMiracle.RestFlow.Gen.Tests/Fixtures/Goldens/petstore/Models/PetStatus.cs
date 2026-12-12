@@ -7,13 +7,26 @@ using System.Text.Json.Serialization;
 
 namespace Example.Petstore.Models;
 
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter<PetStatus>))]
 public enum PetStatus
 {
-    [System.Runtime.Serialization.EnumMember(Value = "available")]
+    [JsonStringEnumMemberName("available")]
     Available,
-    [System.Runtime.Serialization.EnumMember(Value = "pending")]
+    [JsonStringEnumMemberName("pending")]
     Pending,
-    [System.Runtime.Serialization.EnumMember(Value = "sold")]
+    [JsonStringEnumMemberName("sold")]
     Sold,
+}
+
+/// <summary>Wire values of <see cref="PetStatus"/>, for query strings, paths and headers.</summary>
+public static class PetStatusExtensions
+{
+    /// <summary>The value the API uses for <paramref name="value"/>.</summary>
+    public static string ToWireValue(this PetStatus value) => value switch
+    {
+        PetStatus.Available => "available",
+        PetStatus.Pending => "pending",
+        PetStatus.Sold => "sold",
+        _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
+    };
 }

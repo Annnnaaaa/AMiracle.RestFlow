@@ -1,0 +1,52 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Parameters", "version": "1.0.0" },
+  "paths": {
+    "/items": {
+      "get": {
+        "operationId": "listItems",
+        "tags": ["items"],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/StockStatus" } },
+          { "name": "statuses", "in": "query", "schema": { "type": "array", "items": { "$ref": "#/components/schemas/StockStatus" } } },
+          { "name": "body", "in": "query", "schema": { "type": "string" } },
+          { "name": "X-Request-ID", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "If-None-Match", "in": "header", "schema": { "type": "string" } },
+          { "name": "X-Page-Size", "in": "header", "schema": { "type": "integer", "format": "int32" } },
+          { "name": "status", "in": "header", "schema": { "$ref": "#/components/schemas/StockStatus" } },
+          { "name": "Accept", "in": "header", "schema": { "type": "string" } },
+          { "name": "Authorization", "in": "header", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "ok", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Item" } } } } }
+        }
+      }
+    },
+    "/items/by-status/{status}": {
+      "get": {
+        "operationId": "listItemsByStatus",
+        "tags": ["items"],
+        "parameters": [
+          { "name": "status", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/StockStatus" } },
+          { "name": "X-Tags", "in": "header", "schema": { "type": "array", "items": { "type": "string" } } }
+        ],
+        "responses": {
+          "200": { "description": "ok", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Item" } } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "StockStatus": { "type": "string", "enum": ["in-stock", "out_of_stock", "preorder"] },
+      "Item": {
+        "type": "object",
+        "required": ["id", "status"],
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "status": { "$ref": "#/components/schemas/StockStatus" }
+        }
+      }
+    }
+  }
+}

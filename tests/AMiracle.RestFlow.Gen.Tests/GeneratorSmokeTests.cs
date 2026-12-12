@@ -104,7 +104,8 @@ public class GeneratorSmokeTests
 
         var result = await new Generator().GenerateAsync(cfg);
         var status = result.Files.Single(f => f.RelativePath == Path.Combine("Models", "PetStatus.cs"));
-        status.Source.Should().Contain("[JsonConverter(typeof(JsonStringEnumConverter))]");
+        status.Source.Should().Contain("[JsonConverter(typeof(JsonStringEnumConverter<PetStatus>))]");
+        status.Source.Should().Contain("[JsonStringEnumMemberName(\"available\")]");
         status.Source.Should().Contain("public enum PetStatus");
         status.Source.Should().Contain("Available");
         status.Source.Should().Contain("Pending");

@@ -134,13 +134,13 @@ public class OperationShapeTests
         context.Should().NotContain("HttpResponseMessage");
     }
 
-    private static string Source(GeneratorResult result, string relativePath)
+    internal static string Source(GeneratorResult result, string relativePath)
         => result.Files.Single(f => f.RelativePath == relativePath).Source;
 
     /// <summary>Map of registered C# type → pinned <c>TypeInfoPropertyName</c>, read back from the emitted context.</summary>
-    private static Dictionary<string, string> DeclaredTypeInfoProperties(GeneratorResult result)
+    private static Dictionary<string, string> DeclaredTypeInfoProperties(GeneratorResult result, string clientName = ClientName)
     {
-        var context = Source(result, $"{ClientName}JsonContext.cs");
+        var context = Source(result, $"{clientName}JsonContext.cs");
         return Regex.Matches(context, @"\[JsonSerializable\(typeof\((?<type>[^)]+)\), TypeInfoPropertyName = ""(?<prop>\w+)""\)\]")
             .ToDictionary(m => m.Groups["type"].Value, m => m.Groups["prop"].Value, StringComparer.Ordinal);
     }
@@ -149,24 +149,24 @@ public class OperationShapeTests
     /// Hand-rolled stand-in for what the System.Text.Json source generator would add to the
     /// emitted partial context, so the AOT call sites can be compiled here.
     /// </summary>
-    private static string JsonContextStub(GeneratorResult result)
+    internal static string JsonContextStub(GeneratorResult result, string ns = Ns, string clientName = ClientName)
     {
         var sb = new StringBuilder();
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
         sb.AppendLine("using System.Text.Json;");
         sb.AppendLine("using System.Text.Json.Serialization.Metadata;");
-        sb.AppendLine($"using {Ns}.Models;");
+        sb.AppendLine($"using {ns}.Models;");
         sb.AppendLine();
-        sb.AppendLine($"namespace {Ns};");
+        sb.AppendLine($"namespace {ns};");
         sb.AppendLine();
-        sb.AppendLine($"public partial class {ClientName}JsonContext");
+        sb.AppendLine($"public partial class {clientName}JsonContext");
         sb.AppendLine("{");
-        sb.AppendLine($"    public {ClientName}JsonContext() : base(null) {{ }}");
-        sb.AppendLine($"    public static {ClientName}JsonContext Default {{ get; }} = new();");
+        sb.AppendLine($"    public {clientName}JsonContext() : base(null) {{ }}");
+        sb.AppendLine($"    public static {clientName}JsonContext Default {{ get; }} = new();");
         sb.AppendLine("    protected override JsonSerializerOptions? GeneratedSerializerOptions => null;");
         sb.AppendLine("    public override JsonTypeInfo? GetTypeInfo(Type type) => null;");
-        foreach (var (type, property) in DeclaredTypeInfoProperties(result))
+        foreach (var (type, property) in DeclaredTypeInfoProperties(result, clientName))
             sb.AppendLine($"    public JsonTypeInfo<{type}> {property} => null!;");
         sb.AppendLine("}");
         return sb.ToString();

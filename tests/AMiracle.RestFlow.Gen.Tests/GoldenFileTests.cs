@@ -17,6 +17,7 @@ public class GoldenFileTests
     [Theory]
     [InlineData("petstore.json", "Example.Petstore", "PetstoreClient", "petstore")]
     [InlineData("operation-shapes.json", "Example.Shapes", "OrdersClient", "operation-shapes")]
+    [InlineData("parameters.json", "Example.Params", "ParamsClient", "parameters")]
     public async Task Emission_matches_goldens(string fixture, string ns, string clientName, string goldenDir)
     {
         var cfg = new GeneratorConfig

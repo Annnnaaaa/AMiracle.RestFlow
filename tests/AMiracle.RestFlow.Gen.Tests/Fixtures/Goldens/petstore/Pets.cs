@@ -23,7 +23,7 @@ public sealed class Pets : IPets
     {
         var _req = _client.Request("pets");
         if (limit is not null) _req.WithQuery("limit", limit);
-        if (status is not null) _req.WithQuery("status", status);
+        if (status is not null) _req.WithQuery("status", status.Value.ToWireValue());
         if (fields is not null) _req.WithFieldMask(fields, key: "fields");
         return (await _req.GetAsync(PetstoreClientJsonContext.Default.IReadOnlyListPet, cancellationToken).ConfigureAwait(false))!;
     }

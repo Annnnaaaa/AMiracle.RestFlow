@@ -52,10 +52,11 @@ internal static class ServiceEmitter
             cw.WriteLine("private readonly RestClient _client;");
             cw.WriteLine();
             cw.WriteLine($"public {svc.ClassName}(RestClient client) => _client = client;");
+            var enums = api.Schemas.Where(s => s.Kind == SchemaKind.Enum).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
             foreach (var op in svc.Operations)
             {
                 cw.WriteLine();
-                EmitOperationBody(cw, op, jsonContext);
+                EmitOperationBody(cw, op, jsonContext, enums);
             }
         });
         return new EmittedFile(svc.ClassName + ".cs", cw.ToString());
@@ -92,14 +93,11 @@ internal static class ServiceEmitter
             var name = "body";
             ps.Add($"{body.Type.ToCSharp()} {name}");
         }
-        foreach (var q in op.QueryParameters)
-        {
-            var t = q.Type;
-            if (!q.IsRequired && !t.IsNullable)
-                t = new TypeRef { Name = t.Name, IsNullable = true, IsArray = t.IsArray, IsDictionary = t.IsDictionary, ItemType = t.ItemType, IsSchemaRef = t.IsSchemaRef };
-            var defaultClause = q.IsRequired ? string.Empty : " = null";
-            ps.Add($"{t.ToCSharp()} {q.CSharpName}{defaultClause}");
-        }
+        // C# wants optional parameters last: required query and header parameters first, each group
+        // in spec order, so a required header listed after an optional query still compiles.
+        var queryAndHeaders = op.QueryParameters.Concat(op.HeaderParameters).ToList();
+        foreach (var p in queryAndHeaders.Where(p => p.IsRequired)) ps.Add(OptionalAwareDeclaration(p));
+        foreach (var p in queryAndHeaders.Where(p => !p.IsRequired)) ps.Add(OptionalAwareDeclaration(p));
         if (op.HasFieldMask && op.ResponseType is { IsArray: true, ItemType: { IsSchemaRef: true } item })
             ps.Add($"FieldMask<{item.Name}>? fields = null");
         else if (op.HasFieldMask && op.ResponseType is { IsSchemaRef: true } single)
@@ -112,7 +110,46 @@ internal static class ServiceEmitter
         return $"{ret} {op.MethodName}({string.Join(", ", ps)})";
     }
 
-    private static void EmitOperationBody(CodeWriter cw, OperationModel op, JsonContextBinding? jsonContext)
+    /// <summary>A required parameter as declared; an optional one made nullable with a <c>null</c> default.</summary>
+    private static string OptionalAwareDeclaration(ParameterModel p)
+    {
+        var t = p.Type;
+        if (!p.IsRequired && !t.IsNullable)
+            t = new TypeRef { Name = t.Name, IsNullable = true, IsArray = t.IsArray, IsDictionary = t.IsDictionary, ItemType = t.ItemType, IsSchemaRef = t.IsSchemaRef };
+        return p.IsRequired ? $"{t.ToCSharp()} {p.CSharpName}" : $"{t.ToCSharp()} {p.CSharpName} = null";
+    }
+
+    /// <summary>
+    /// The expression that puts <paramref name="p"/> on the wire. Enums go through their generated
+    /// <c>ToWireValue()</c> — paths, queries and headers are not JSON, so the enum's JSON converter
+    /// never runs there. <paramref name="guarded"/> means the caller already checked for <c>null</c>.
+    /// </summary>
+    private static string WireValue(ParameterModel p, ISet<string> enums, bool guarded)
+    {
+        var t = p.Type;
+        var name = p.CSharpName;
+        if (t is { IsSchemaRef: true } && enums.Contains(t.Name))
+        {
+            var nullable = t.IsNullable || !p.IsRequired;
+            return !nullable ? $"{name}.ToWireValue()"
+                 : guarded ? $"{name}.Value.ToWireValue()"
+                 : $"{name}?.ToWireValue()";
+        }
+        if (t is { IsArray: true, ItemType: { IsSchemaRef: true } item } && enums.Contains(item.Name))
+            return $"global::System.Linq.Enumerable.Select({name}, v => v.ToWireValue())";
+        return name;
+    }
+
+    private static void EmitParameter(CodeWriter cw, ParameterModel p, string method, ISet<string> enums)
+    {
+        var wire = Names.Literal(p.WireName);
+        if (p.IsRequired)
+            cw.WriteLine($"_req.{method}({wire}, {WireValue(p, enums, guarded: false)});");
+        else
+            cw.WriteLine($"if ({p.CSharpName} is not null) _req.{method}({wire}, {WireValue(p, enums, guarded: true)});");
+    }
+
+    private static void EmitOperationBody(CodeWriter cw, OperationModel op, JsonContextBinding? jsonContext, ISet<string> enums)
     {
         cw.WriteLine("/// <inheritdoc />");
         cw.Write("public async ");
@@ -122,16 +159,11 @@ internal static class ServiceEmitter
         {
             cw.WriteLine($"var _req = _client.Request(\"{op.PathTemplate.TrimStart('/')}\");");
             foreach (var p in op.PathParameters)
-                cw.WriteLine($"_req.WithPath(\"{p.WireName}\", {p.CSharpName});");
+                cw.WriteLine($"_req.WithPath({Names.Literal(p.WireName)}, {WireValue(p, enums, guarded: false)});");
             foreach (var q in op.QueryParameters)
-            {
-                if (q.IsRequired)
-                    cw.WriteLine($"_req.WithQuery(\"{q.WireName}\", {q.CSharpName});");
-                else
-                {
-                    cw.WriteLine($"if ({q.CSharpName} is not null) _req.WithQuery(\"{q.WireName}\", {q.CSharpName});");
-                }
-            }
+                EmitParameter(cw, q, "WithQuery", enums);
+            foreach (var h in op.HeaderParameters)
+                EmitParameter(cw, h, "WithHeader", enums);
             if (op.HasFieldMask)
                 cw.WriteLine($"if (fields is not null) _req.WithFieldMask(fields, key: \"{op.FieldMaskKey}\");");
 

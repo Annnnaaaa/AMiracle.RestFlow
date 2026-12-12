@@ -250,6 +250,38 @@ public sealed class OpenApiParser
         return props;
     }
 
+    private static bool IsReservedHeader(string name)
+        => name.Equals("Accept", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Authorization", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Give every parameter of one method a distinct C# name. A query <c>status</c> and a header
+    /// <c>Status</c> both camel-case to <c>status</c>; the later one becomes <c>statusHeader</c>.
+    /// Names the emitter adds itself (<c>body</c>, <c>fields</c>, <c>cancellationToken</c>) are taken too.
+    /// </summary>
+    private static void UniquifyParameterNames(List<ParameterModel> path, List<ParameterModel> query, List<ParameterModel> header)
+    {
+        var used = new HashSet<string>(StringComparer.Ordinal) { "body", "fields", "cancellationToken", "_req" };
+        Rename(path, "Path");
+        Rename(query, "Query");
+        Rename(header, "Header");
+
+        void Rename(List<ParameterModel> list, string suffix)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                var p = list[i];
+                var name = p.CSharpName;
+                if (used.Contains(name)) name = p.CSharpName.TrimStart('@') + suffix;
+                for (int n = 2; used.Contains(name); n++) name = p.CSharpName.TrimStart('@') + suffix + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                used.Add(name);
+                if (name != p.CSharpName)
+                    list[i] = new ParameterModel { WireName = p.WireName, CSharpName = name, Type = p.Type, IsRequired = p.IsRequired, Description = p.Description };
+            }
+        }
+    }
+
     private static bool ResolveNullable(IOpenApiSchema schema, bool isRequired, GeneratorConfig config) =>
         config.Nullable switch
         {
@@ -367,9 +399,13 @@ public sealed class OpenApiParser
             {
                 case ParameterLocation.Path: pathParams.Add(model); break;
                 case ParameterLocation.Query: queryParams.Add(model); break;
-                case ParameterLocation.Header: headerParams.Add(model); break;
+                // OpenAPI: a header parameter named Accept, Content-Type or Authorization "SHALL be
+                // ignored" — content negotiation and auth belong to the client, not the method.
+                case ParameterLocation.Header when !IsReservedHeader(wireName): headerParams.Add(model); break;
             }
         }
+
+        UniquifyParameterNames(pathParams, queryParams, headerParams);
 
         // FieldMask detection: a query named config.FieldMaskKey whose schema is an array of strings
         // (or simply a string, which we treat as the comma-separated form).

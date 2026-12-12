@@ -82,6 +82,10 @@ internal static class Names
         return Escape(EnsureIdentifier(sb.ToString()));
     }
 
+    /// <summary>A C# string literal for <paramref name="value"/>, quotes included.</summary>
+    public static string Literal(string value)
+        => "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+
     public static string Escape(string identifier)
         => Keywords.Contains(identifier) ? "@" + identifier : identifier;
 
