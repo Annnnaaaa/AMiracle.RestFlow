@@ -308,4 +308,20 @@ public class FieldMaskTests
 
         handler.LastRequest!.RequestUri!.Query.Should().BeEmpty();
     }
+
+    [Fact]
+    public void Selectors_use_JsonPropertyName_when_present()
+    {
+        // Generated models carry [JsonPropertyName]; the mask must name the wire field, not the C# one.
+        var mask = FieldMask<WireOrder>.For(o => o.Id, o => o.Buyer.FullName, o => o.Untagged);
+
+        mask.Paths.Should().Equal("order_id", "buyer.full_name", "Untagged");
+    }
+
+    public sealed record WireBuyer([property: System.Text.Json.Serialization.JsonPropertyName("full_name")] string FullName);
+
+    public sealed record WireOrder(
+        [property: System.Text.Json.Serialization.JsonPropertyName("order_id")] int Id,
+        [property: System.Text.Json.Serialization.JsonPropertyName("buyer")] WireBuyer Buyer,
+        string Untagged);
 }

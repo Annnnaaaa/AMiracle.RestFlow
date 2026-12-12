@@ -1,4 +1,6 @@
 using System.Linq.Expressions;
+using System.Reflection;
+using System.Text.Json.Serialization;
 
 namespace AMiracle.RestFlow.FieldMask;
 
@@ -6,6 +8,8 @@ namespace AMiracle.RestFlow.FieldMask;
 /// Extracts a dotted member path from a <see cref="LambdaExpression"/>.
 /// Unwraps <c>Convert</c>/<c>ConvertChecked</c> nodes (boxing for <c>object?</c> returns).
 /// Supports only member access chains rooted at the lambda parameter.
+/// Each segment is the member's <see cref="JsonPropertyNameAttribute"/> name when it has one —
+/// the name on the wire, matching what the <c>FieldsOf</c> generator emits — else its C# name.
 /// </summary>
 internal static class MemberPath
 {
@@ -17,7 +21,7 @@ internal static class MemberPath
 
         while (current is MemberExpression member)
         {
-            parts.Add(member.Member.Name);
+            parts.Add(WireName(member.Member));
             current = Unwrap(member.Expression ?? throw new ArgumentException(
                 "Static member access is not supported in field masks.", nameof(lambda)));
         }
@@ -39,6 +43,9 @@ internal static class MemberPath
         parts.Reverse();
         return string.Join(".", parts);
     }
+
+    private static string WireName(MemberInfo member)
+        => member.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? member.Name;
 
     private static Expression Unwrap(Expression e)
     {
