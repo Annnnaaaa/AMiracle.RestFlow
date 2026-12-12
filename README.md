@@ -7,10 +7,10 @@ Fluent requests · typed results · RFC 7807 errors · pluggable auth · AOT-rea
 
 [![NuGet](https://img.shields.io/nuget/v/AMiracle.RestFlow?logo=nuget&label=NuGet&color=004880)](https://www.nuget.org/packages/AMiracle.RestFlow)
 [![Downloads](https://img.shields.io/nuget/dt/AMiracle.RestFlow?label=downloads&color=004880)](https://www.nuget.org/packages/AMiracle.RestFlow)
-[![CI](https://img.shields.io/github/actions/workflow/status/Annnnaaaa/AMiracle.RestFlow/ci.yml?branch=master&label=CI&logo=github)](https://github.com/Annnnaaaa/AMiracle.RestFlow/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/Annnnaaaa/AMiracle.RestFlow/ci.yml?branch=main&label=CI&logo=github)](https://github.com/Annnnaaaa/AMiracle.RestFlow/actions/workflows/ci.yml)
 [![.NET](https://img.shields.io/badge/.NET-10.0%2B-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Native AOT](https://img.shields.io/badge/Native%20AOT-ready-2ea44f)](#native-aot-and-trimming)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/master/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/main/LICENSE)
 
 </div>
 
@@ -709,7 +709,7 @@ Generated/
 
 Output is deterministic — regenerating from the same spec and config produces byte-identical files, so generated code diffs cleanly in review. Schema names that would clash with types the generated files import (`String`, `Task`, `List`…) get a `Model` suffix, with a warning.
 
-**Not yet supported:** streaming (`text/event-stream`) operations are not generated, and cookie parameters are ignored. See the [roadmap](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/master/ROADMAP.md).
+**Not yet supported:** streaming (`text/event-stream`) operations are not generated, and cookie parameters are ignored. See the [roadmap](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/main/ROADMAP.md).
 
 **Embedding the generator** — reference `AMiracle.RestFlow.Gen.Core` and call `new Generator().GenerateAsync(config)` to get the model and files in memory, or `GenerateToDiskAsync(config, directory)` to write them.
 
@@ -751,7 +751,7 @@ With DI, swap the transport: `builder.ConfigurePrimaryHttpMessageHandler(() => f
 
 ## Performance
 
-A `GET` returning a small JSON object, over an in-memory handler shared by every library, so the numbers compare client overhead rather than the network ([harness](https://github.com/Annnnaaaa/AMiracle.RestFlow/tree/master/benchmarks/AMiracle.RestFlow.Benchmarks)):
+A `GET` returning a small JSON object, over an in-memory handler shared by every library, so the numbers compare client overhead rather than the network ([harness](https://github.com/Annnnaaaa/AMiracle.RestFlow/tree/main/benchmarks/AMiracle.RestFlow.Benchmarks)):
 
 | Library | Version | Median time | Allocated per call |
 |---|---|---:|---:|
@@ -775,14 +775,14 @@ dotnet run -c Release --project benchmarks/AMiracle.RestFlow.Benchmarks -- --fil
 
 Two runnable console apps, no network needed:
 
-- [Quickstart](https://github.com/Annnnaaaa/AMiracle.RestFlow/tree/master/samples/AMiracle.RestFlow.Sample.Quickstart) — the 60-second tour.
-- [Production](https://github.com/Annnnaaaa/AMiracle.RestFlow/tree/master/samples/AMiracle.RestFlow.Sample.Production) — DI, API-key auth and the resilience pipeline wired together.
+- [Quickstart](https://github.com/Annnnaaaa/AMiracle.RestFlow/tree/main/samples/AMiracle.RestFlow.Sample.Quickstart) — the 60-second tour.
+- [Production](https://github.com/Annnnaaaa/AMiracle.RestFlow/tree/main/samples/AMiracle.RestFlow.Sample.Production) — DI, API-key auth and the resilience pipeline wired together.
 
 ## Contributing, roadmap and license
 
-- Contributions are welcome — start with [CONTRIBUTING.md](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/master/CONTRIBUTING.md).
-- What's next, and what's deliberately not yet: [ROADMAP.md](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/master/ROADMAP.md).
-- What changed in each release: [CHANGELOG.md](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/master/CHANGELOG.md).
-- Found a vulnerability? Please report it privately — see [SECURITY.md](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/master/SECURITY.md).
+- Contributions are welcome — start with [CONTRIBUTING.md](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/main/CONTRIBUTING.md).
+- What's next, and what's deliberately not yet: [ROADMAP.md](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/main/ROADMAP.md).
+- What changed in each release: [CHANGELOG.md](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/main/CHANGELOG.md).
+- Found a vulnerability? Please report it privately — see [SECURITY.md](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/main/SECURITY.md).
 
-Released under the [MIT License](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/master/LICENSE).
+Released under the [MIT License](https://github.com/Annnnaaaa/AMiracle.RestFlow/blob/main/LICENSE).

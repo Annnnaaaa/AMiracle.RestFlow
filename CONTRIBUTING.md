@@ -73,7 +73,7 @@ If the change is user-visible, update `CHANGELOG.md` under the `[Unreleased]` se
 
 ## Pull requests
 
-- Target `master`.
+- Target `main`.
 - Explain *why* as much as *what*. If it changes a plan, update `ROADMAP.md` too.
 - Link the issue you're closing: `Closes #123`.
 - Keep the diff reviewable. Large refactors should land separately from behavior changes.
